@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Incidents{% endblock %}{% block content %}
+<h1>Incidents</h1>
+<p><a href="?status=all">all</a> · <a href="?status=open">open</a> · <a href="?status=resolved">resolved</a></p>
+<div class="panel"><table><tr><th>#</th><th>Crit</th><th>Title</th><th class="hide-sm">Category</th><th>Status</th><th class="hide-sm">Opened</th></tr>
+{% for i in incidents %}<tr><td>{{ i.id }}</td><td><span class="badge {{ i.criticality }}">{{ i.criticality }}</span></td>
+<td><a href="/incidents/{{ i.id }}">{{ i.title }}</a>{% if i.storm %} <span class="muted small">(storm)</span>{% endif %}</td>
+<td class="hide-sm">{{ i.category }}</td><td>{{ i.status }}</td><td class="hide-sm small muted">{{ i.opened_at.strftime('%Y-%m-%d %H:%M') }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">No incidents.</td></tr>{% endfor %}</table></div>
+{% endblock %}

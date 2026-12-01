@@ -1,0 +1,41 @@
+{{- if .Values.sentinel.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "aisoc.fullname" . }}-sentinel
+  labels: {{- include "aisoc.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sentinel
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: sentinel}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: aisoc, app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: sentinel}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: sentinel
+          image: {{ include "aisoc.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [sentinel]
+          env:
+            - {name: AISOC_CONFIG, value: /config/sentinel.yaml}
+          {{- with .Values.existingSecret }}
+          envFrom: [{secretRef: {name: {{ . }}}}]
+          {{- end }}
+          resources: {requests: {cpu: 5m, memory: 48Mi}, limits: {memory: 128Mi}}
+          securityContext: {{- include "aisoc.securityContext" . | nindent 12 }}
+          volumeMounts: [{name: config, mountPath: /config}]
+      volumes:
+        - name: config
+          configMap: {name: {{ include "aisoc.fullname" . }}-config}
+      {{- with .Values.sentinel.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.sentinel.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

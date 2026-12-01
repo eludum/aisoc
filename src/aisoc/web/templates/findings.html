@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}Findings{% endblock %}{% block content %}
+<h1>Findings</h1>
+<form method="get" class="panel">
+<select name="status">{% for s in ['active','open','queued','pr_open','accepted','resolved','all'] %}<option {% if s == status %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+<select name="severity"><option value="">any severity</option>{% for s in ['critical','high','medium','low','info'] %}<option {% if s == severity %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+<select name="scanner"><option value="">any scanner</option>{% for s in scanners %}<option {% if s == scanner %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+<button>Filter</button> <span class="muted">{{ findings|length }} findings</span></form>
+<div class="panel"><table><tr><th>Sev</th><th>Finding</th><th class="hide-sm">Scanner</th><th>Status</th></tr>
+{% for f in findings %}<tr><td><span class="badge {{ f.severity }}">{{ f.severity }}</span></td>
+<td><a href="/findings/{{ f.id }}">{{ f.title }}</a><div class="muted small">{{ f.resource }}</div></td>
+<td class="hide-sm small">{{ f.scanner }}</td><td class="small">{{ f.status }}{% if f.pr_url %} · <a href="{{ f.pr_url }}">PR</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">Nothing here.</td></tr>{% endfor %}</table></div>
+{% endblock %}

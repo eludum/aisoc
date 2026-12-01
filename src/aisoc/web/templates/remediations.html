@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Fixes{% endblock %}{% block content %}
+<h1>Fixes</h1>
+<div class="panel"><table><tr><th>#</th><th>Status</th><th>Subject</th><th>Repo</th><th>Result</th></tr>
+{% for r in rems %}<tr><td>{{ r.id }}</td><td>{{ r.status }}</td>
+<td><a href="/{{ 'incidents' if r.subject_type == 'incident' else 'findings' }}/{{ r.subject_id }}">{{ r.subject_type }} #{{ r.subject_id }}</a></td>
+<td class="small">{{ r.repo }}</td><td class="small">{% if r.pr_url %}<a href="{{ r.pr_url }}">{{ r.pr_url }}</a>{% else %}{{ r.summary[:160] }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No remediation runs yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

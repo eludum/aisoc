@@ -1,0 +1,57 @@
+{{- if .Values.rbac.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "aisoc.fullname" . }}
+  labels: {{- include "aisoc.labels" . | nindent 4 }}
+---
+# Read-only view of what the scanners and the analyzer need. Deliberately no Secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "aisoc.fullname" . }}-read
+  labels: {{- include "aisoc.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods, pods/log, services, namespaces, nodes, events, configmaps, serviceaccounts, persistentvolumeclaims, endpoints]
+    verbs: [get, list, watch]
+  - apiGroups: [apps, batch, networking.k8s.io, policy, autoscaling, discovery.k8s.io]
+    resources: ["*"]
+    verbs: [get, list, watch]
+  - apiGroups: [rbac.authorization.k8s.io, admissionregistration.k8s.io, apiextensions.k8s.io]
+    resources: ["*"]
+    verbs: [get, list, watch]
+  - apiGroups: [aquasecurity.github.io, traefik.io, traefik.containo.us, monitoring.coreos.com, cert-manager.io]
+    resources: ["*"]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "aisoc.fullname" . }}-read
+  labels: {{- include "aisoc.labels" . | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: {{ include "aisoc.fullname" . }}-read}
+subjects: [{kind: ServiceAccount, name: {{ include "aisoc.fullname" . }}, namespace: {{ .Release.Namespace }}}]
+{{- if .Values.responder.enabled }}
+---
+# The single write aisoc can do: scale its own responder Deployment.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "aisoc.fullname" . }}-responder-control
+  labels: {{- include "aisoc.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments/scale, deployments]
+    resourceNames: [{{ include "aisoc.fullname" . }}-responder]
+    verbs: [get, patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "aisoc.fullname" . }}-responder-control
+  labels: {{- include "aisoc.labels" . | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ include "aisoc.fullname" . }}-responder-control}
+subjects: [{kind: ServiceAccount, name: {{ include "aisoc.fullname" . }}, namespace: {{ .Release.Namespace }}}]
+{{- end }}
+{{- end }}

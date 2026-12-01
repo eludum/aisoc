@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% block content %}
+<div class="grid">
+ <div class="panel"><div class="muted small">Open incidents</div><div class="stat">{{ open_incs|length }}</div></div>
+ <div class="panel"><div class="muted small">Critical findings</div><div class="stat critical">{{ counts.get('critical',0) }}</div></div>
+ <div class="panel"><div class="muted small">High findings</div><div class="stat high">{{ counts.get('high',0) }}</div></div>
+ <div class="panel"><div class="muted small">Alerts today</div><div class="stat">{{ alerts_today }}</div></div>
+ <div class="panel"><div class="muted small">AI</div><div class="stat small">{{ llm }}</div></div>
+</div>
+
+<h2>Open incidents</h2>
+<div class="panel">{% if open_incs %}<table>
+<tr><th>Crit</th><th>Incident</th><th class="hide-sm">Category</th><th>Alerts</th><th class="hide-sm">Updated</th></tr>
+{% for i in open_incs %}<tr><td><span class="badge {{ i.criticality }}">{{ i.criticality }}</span></td>
+<td><a href="/incidents/{{ i.id }}">{{ i.title }}</a>{% if i.analysis and i.analysis.summary %}<div class="muted small">{{ i.analysis.summary }}</div>{% endif %}</td>
+<td class="hide-sm">{{ i.category }}</td><td>{{ i.firing_count }}/{{ i.alerts|length }}</td>
+<td class="hide-sm muted small">{{ i.updated_at.strftime('%Y-%m-%d %H:%M') }}</td></tr>{% endfor %}
+</table>{% else %}<span class="ok">All quiet.</span>{% endif %}</div>
+
+{% if responder.available %}<h2>Responder</h2>
+<div class="panel">{% if responder.launched_at %}Running since {{ responder.launched_at.strftime('%H:%M') }} — {{ responder.reason }}
+{% if can_write %}<form class="inline" method="post" action="/responder/stop"><button>Stop</button></form>{% endif %}
+{% else %}Idle. {% if can_write %}<form class="inline" method="post" action="/responder/launch"><button class="danger">Launch break-glass responder</button></form>{% endif %}{% endif %}</div>{% endif %}
+
+<h2>Recent fixes</h2>
+<div class="panel">{% if rems %}<table>{% for r in rems %}<tr><td>{{ r.status }}</td><td>{{ r.subject_type }} #{{ r.subject_id }}</td>
+<td>{% if r.pr_url %}<a href="{{ r.pr_url }}">{{ r.pr_url.split('/')[-3:]|join('/') }}</a>{% else %}<span class="muted">{{ r.summary[:90] }}</span>{% endif %}</td></tr>{% endfor %}</table>
+{% else %}<span class="muted">No remediation runs yet.</span>{% endif %}</div>
+
+<h2>Scanners</h2>
+<div class="panel"><table><tr><th>Scanner</th><th class="hide-sm">What</th><th>Last run</th><th></th></tr>
+{% for s in scanners if s.enabled %}<tr><td>{{ s.name }}{% if s.errors %} <span class="critical small" title="{{ s.errors }}">errors</span>{% endif %}</td>
+<td class="hide-sm muted small">{{ s.description }}</td><td class="small">{{ (s.last_run or 'never')[:16] }}</td>
+<td>{% if can_write %}<form class="inline" method="post" action="/scanners/{{ s.name }}/run"><button>Run</button></form>{% endif %}</td></tr>{% endfor %}
+</table></div>
+
+{% if failed %}<h2>Failed notifications</h2><div class="panel"><table>{% for n in failed %}<tr><td>{{ n.channel }}</td><td>{{ n.subject }}</td><td class="critical small">{{ n.error }}</td></tr>{% endfor %}</table></div>{% endif %}
+
+<h2>Recently resolved</h2>
+<div class="panel"><table>{% for i in recent %}<tr><td><span class="badge {{ i.criticality }}">{{ i.criticality }}</span></td><td><a href="/incidents/{{ i.id }}">{{ i.title }}</a></td><td class="muted small">{{ i.resolved_at.strftime('%Y-%m-%d %H:%M') if i.resolved_at }}</td></tr>{% else %}<tr><td class="muted">None yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

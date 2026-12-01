@@ -1,0 +1,32 @@
+{{- if .Values.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "aisoc.fullname" . }}
+  labels: {{- include "aisoc.labels" . | nindent 4 }}{{ with .Values.serviceMonitor.labels }}{{ toYaml . | nindent 4 }}{{ end }}
+spec:
+  selector:
+    matchLabels: {{- include "aisoc.labels" . | nindent 6 }}
+  endpoints: [{port: http, path: /metrics, interval: 60s}]
+{{- end }}
+{{- if .Values.prometheusRule.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "aisoc.fullname" . }}
+  labels: {{- include "aisoc.labels" . | nindent 4 }}{{ with .Values.prometheusRule.labels }}{{ toYaml . | nindent 4 }}{{ end }}
+spec:
+  groups:
+    - name: aisoc
+      rules:
+        - alert: AisocDown
+          expr: absent(up{job="{{ include "aisoc.fullname" . }}"} == 1)
+          for: 5m
+          labels: {severity: critical}
+          annotations: {summary: "aisoc is not running; alerts are not being grouped or pushed."}
+        - alert: AisocNotificationsFailing
+          expr: increase(aisoc_notifications_total{result="error"}[30m]) > 2
+          labels: {severity: warning}
+          annotations: {summary: "aisoc notifications are failing ({{ "{{" }} $labels.channel {{ "}}" }})."}
+{{- end }}

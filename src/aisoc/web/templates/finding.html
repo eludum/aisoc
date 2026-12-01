@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}{{ f.title }}{% endblock %}{% block content %}
+<h1><span class="badge {{ f.severity }}">{{ f.severity }}</span> {{ f.title }}</h1>
+<p class="muted">{{ f.scanner }} · {{ f.category }} · {{ f.status }} · first seen {{ f.first_seen.strftime('%Y-%m-%d') }} · last seen {{ f.last_seen.strftime('%Y-%m-%d %H:%M') }}{% if f.target_repo %} · repo {{ f.target_repo }}{% endif %}</p>
+{% if can_write %}<p class="actions">
+<form method="post" action="/findings/{{ f.id }}/fix"><button>Propose fix (PR)</button></form>
+{% if f.status not in ('resolved',) %}<form method="post" action="/findings/{{ f.id }}/resolve"><button>Mark resolved</button></form>{% endif %}
+{% if f.status != 'accepted' %}<form method="post" action="/findings/{{ f.id }}/accept"><button>Accept risk</button></form>{% else %}<form method="post" action="/findings/{{ f.id }}/reopen"><button>Reopen</button></form>{% endif %}
+</p>{% endif %}
+<div class="panel">
+{% if f.resource %}<p><span class="muted">Resource:</span> <code>{{ f.resource }}</code></p>{% endif %}
+{% if f.description %}<p>{{ f.description }}</p>{% endif %}
+{% if f.remediation_hint %}<p><span class="muted">How to fix:</span> {{ f.remediation_hint }}</p>{% endif %}
+{% if f.pr_url %}<p><span class="muted">Pull request:</span> <a href="{{ f.pr_url }}">{{ f.pr_url }}</a></p>{% endif %}
+</div>
+{% if f.evidence %}<h2>Evidence</h2><pre>{{ f.evidence|tojson(indent=2) }}</pre>{% endif %}
+{% if rems %}<h2>Fix attempts</h2><div class="panel"><table>{% for r in rems %}<tr><td>{{ r.status }}</td><td class="small">{{ r.created_at.strftime('%m-%d %H:%M') }}</td><td>{% if r.pr_url %}<a href="{{ r.pr_url }}">PR</a>{% endif %} <span class="small">{{ r.summary[:300] }}</span></td></tr>{% endfor %}</table></div>{% endif %}
+{% endblock %}

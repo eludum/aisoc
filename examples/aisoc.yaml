@@ -1,0 +1,125 @@
+# Example aisoc configuration. Every key is optional; defaults are shown in
+# docs/configuration.md. Secrets are referenced as ${ENV_VAR} and never stored here.
+
+cluster_name: homelab
+database_url: sqlite:////data/aisoc.db      # or postgresql+psycopg://user:pass@host/db
+log_level: INFO
+
+auth:
+  ingest_token: ${AISOC_INGEST_TOKEN}       # webhooks send "Authorization: Bearer <token>"
+  ui_username: admin                        # enables UI actions (ack, fix, responder)
+  ui_password: ${AISOC_UI_PASSWORD}
+
+notify:
+  public_url: https://aisoc.example.com     # links in notifications (optional)
+  ntfy:
+    url: https://ntfy.example.com
+    topic: aisoc
+    token: ${NTFY_TOKEN}
+  email:
+    host: smtp.example.com
+    port: 587
+    username: apikey
+    password: ${SMTP_PASSWORD}
+    sender: alerts@example.com
+    recipients: [ops@example.com]
+    daily_limit: 60
+
+llm:
+  provider: claude-cli                      # none | claude-cli | anthropic
+  # model: claude-sonnet-5-5
+  max_analyses_per_hour: 20
+
+remediation:
+  enabled: true
+  dry_run: false
+  github_token: ${GITHUB_TOKEN}             # fine-grained: contents + pull requests (write)
+  min_finding_severity: high
+  repos:
+    - name: infra
+      url: https://github.com/example/infra
+      description: Kubernetes manifests, Helm values and runbooks for the cluster
+    - name: api
+      url: https://github.com/example/api
+      description: The API service (Python/FastAPI), Dockerfile and CI
+
+sources:
+  kubernetes: {enabled: true}
+  prometheus: {url: http://prometheus.monitoring.svc:9090}
+  loki: {url: http://loki.monitoring.svc:3100}
+
+heartbeat:
+  watchdog_alert: Watchdog
+  watchdog_timeout_minutes: 15
+  ping_url: https://hc-ping.com/your-uuid   # or your sentinel; optional
+
+digest:
+  weekday: 0        # Monday
+  hour: 8
+  timezone: Europe/Brussels
+
+responder:
+  enabled: true
+  auto_launch: false   # true: start it automatically for P1 security incidents
+  max_runtime_minutes: 240
+  launch_token: ${AISOC_LAUNCH_TOKEN}
+
+policy:
+  # Rules replace the defaults entirely when given; copy the defaults from
+  # docs/configuration.md and extend them.
+  rules:
+    - {name: heartbeat, match: {name: "Watchdog|InfoInhibitor"}, ignore: true}
+    - {name: security-critical, match: {category: security, severity: "critical|high"}, criticality: P1}
+    - {name: security-sources, match: {source: "falco|crowdsec"}, category: security, criticality: P2}
+    - {name: prod-down, match: {name: "Endpoint.*Down", labels: {tier: "frontend|backend"}}, criticality: P2, category: availability}
+    - {name: app-errors, match: {name: ".*(ErrorOccurred|UncaughtTraceback)"}, criticality: P3, category: application}
+    - {name: severity-critical, match: {severity: critical}, criticality: P2}
+    - {name: severity-warning, match: {severity: warning}, criticality: P3}
+    - {name: severity-info, match: {severity: "info|none"}, criticality: P4}
+
+scanners:
+  k8s-posture:
+    options:
+      allow_host_network: ["monitoring/DaemonSet/node-exporter"]
+      target_repo: infra
+  k8s-drift: {interval_minutes: 5}
+  trivy-operator:
+    options:
+      min_severity: HIGH
+      image_repos: {"example/api": api}
+  tls:
+    options: {endpoints: [https://app.example.com, https://api.example.com]}
+  dns-email:
+    options: {domains: [example.com]}
+  exposure:
+    options:
+      hosts: {"203.0.113.10": [22, 80, 443]}
+  image-freshness:
+    options:
+      own_images: ["ghcr.io/example/"]
+      max_build_age_days: 30
+  prometheus-checks:
+    options:
+      checks:
+        - name: backup-stale
+          expr: time() - backup_last_success_timestamp_seconds > 2*86400
+          severity: high
+          title: "Backup {job} is {value_h}h old"
+        - name: raid-degraded
+          expr: node_md_disks{state="failed"} > 0
+          severity: critical
+          title: "RAID {device} on {instance} has failed disks"
+  loki-watch:
+    options:
+      watches:
+        - name: ssh-login
+          query: '{job="node-journal"} |= "sshd" |= "Accepted"'
+          regex: 'Accepted \S+ for (?P<user>\S+) from (?P<ip>[0-9a-fA-F.:]+)'
+          key: "{user}@{ip}"
+          learn_days: 3
+          severity: critical
+          title: "New SSH login: {user} from {ip}"
+  headscale:
+    options: {url: http://headscale.example.internal:8080, api_key: "${HEADSCALE_API_KEY}"}
+  github:
+    options: {owner: example, token: "${GITHUB_TOKEN}"}

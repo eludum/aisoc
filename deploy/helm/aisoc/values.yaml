@@ -1,0 +1,77 @@
+image:
+  repository: ghcr.io/eludum/aisoc
+  tag: ""            # defaults to the chart appVersion
+  pullPolicy: IfNotPresent
+
+# aisoc.yaml — see docs/configuration.md. Reference secrets as ${ENV_VAR}; provide them
+# through `existingSecret` (every key becomes an environment variable).
+config:
+  cluster_name: my-cluster
+  database_url: sqlite:////data/aisoc.db
+  sources:
+    kubernetes: {enabled: true}
+  scanners:
+    k8s-posture: {enabled: true}
+    k8s-drift: {enabled: true}
+    trivy-operator: {enabled: true}
+
+# Name of a Secret whose keys are exposed as environment variables (AISOC_INGEST_TOKEN,
+# NTFY_TOKEN, SMTP_PASSWORD, CLAUDE_CODE_OAUTH_TOKEN, GITHUB_TOKEN, ...).
+existingSecret: ""
+
+persistence:
+  enabled: true
+  size: 2Gi
+  storageClass: ""
+
+resources:
+  requests: {cpu: 50m, memory: 256Mi}
+  limits: {memory: 1Gi, ephemeral-storage: 4Gi}
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+service:
+  port: 8080
+
+# Read-only cluster access for scanners and analysis (never Secrets).
+rbac:
+  create: true
+
+serviceMonitor:
+  enabled: false
+  labels: {}
+
+prometheusRule:
+  enabled: false
+  labels: {}
+
+networkPolicy:
+  enabled: false
+  # Namespaces allowed to reach aisoc (Alertmanager, Falco, ingress controller).
+  allowFromNamespaces: [monitoring]
+
+responder:
+  enabled: false
+  # containment: read everything except Secrets, plus delete pods, scale workloads,
+  # manage NetworkPolicies, cordon nodes, remove role bindings, exec into pods.
+  # admin: cluster-admin (only if you really want an unrestricted break-glass session).
+  rbacMode: containment
+  persistence:
+    size: 1Gi
+    storageClass: ""
+  resources:
+    requests: {cpu: 50m, memory: 256Mi}
+    limits: {memory: 2Gi}
+  nodeSelector: {}
+
+# Runs `aisoc sentinel` — put it on a different failure domain (another node/site).
+sentinel:
+  enabled: false
+  nodeSelector: {}
+  tolerations: []
+  config:
+    targets: []
+    interval_seconds: 60
+    failures_before_alert: 5

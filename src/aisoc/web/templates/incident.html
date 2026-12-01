@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% block title %}#{{ inc.id }}{% endblock %}{% block content %}
+<h1><span class="badge {{ inc.criticality }}">{{ inc.criticality }}</span> #{{ inc.id }} {{ inc.title }}</h1>
+<p class="muted">{{ inc.status }} · {{ inc.category }} · opened {{ inc.opened_at.strftime('%Y-%m-%d %H:%M') }}{% if inc.resolved_at %} · resolved {{ inc.resolved_at.strftime('%Y-%m-%d %H:%M') }}{% endif %} · {{ inc.entities|join(', ') }}</p>
+{% if can_write %}<p class="actions">
+<form method="post" action="/incidents/{{ inc.id }}/ack"><button>Acknowledge</button></form>
+<form method="post" action="/incidents/{{ inc.id }}/resolve"><button>Resolve</button></form>
+<form method="post" action="/incidents/{{ inc.id }}/analyze"><button>Re-analyse</button></form>
+<form method="post" action="/incidents/{{ inc.id }}/remediate"><button>Propose fix (PR)</button></form>
+{% if responder %}<form method="post" action="/responder/launch"><input type="hidden" name="incident" value="{{ inc.id }}"><button class="danger">Launch responder</button></form>{% endif %}
+</p>{% endif %}
+
+<h2>Analysis <span class="muted small">({{ inc.analysis_status }})</span></h2>
+<div class="panel">{% set a = inc.analysis or {} %}{% if a.summary %}
+<p><b>{{ a.summary }}</b></p>
+{% if a.suspected_attack %}<p class="critical"><b>Suspected attack.</b></p>{% endif %}
+<p><span class="muted">Probable cause:</span> {{ a.probable_cause }}</p>
+<p><span class="muted">Impact:</span> {{ a.impact }}</p>
+{% if a.next_steps %}<ol>{% for s in a.next_steps %}<li>{{ s }}</li>{% endfor %}</ol>{% endif %}
+{% if a.fix_in_code %}<p><span class="muted">Code fix ({{ a.target_repo }}):</span> {{ a.fix_description }}</p>{% endif %}
+<p class="muted small">confidence: {{ a.confidence }}</p>
+{% elif a.error %}<span class="critical">{{ a.error }}</span>{% else %}<span class="muted">No analysis.</span>{% endif %}</div>
+
+<h2>Alerts ({{ inc.alerts|length }})</h2>
+<div class="panel"><table><tr><th>Status</th><th>Alert</th><th class="hide-sm">Labels</th><th>Seen</th></tr>
+{% for al in inc.alerts %}<tr><td class="{{ 'critical' if al.status == 'firing' else 'ok' }}">{{ al.status }}</td>
+<td><b>{{ al.name }}</b> <span class="badge {{ al.criticality }}">{{ al.criticality }}</span> <span class="muted small">{{ al.source }}</span><div class="small">{{ al.summary }}</div></td>
+<td class="hide-sm small muted">{% for k, v in al.labels.items() if k not in ('alertname',) %}{{ k }}={{ v }}<br>{% endfor %}</td>
+<td class="small">{{ al.occurrences }}× since {{ al.starts_at.strftime('%m-%d %H:%M') }}</td></tr>{% endfor %}</table></div>
+
+{% if rems %}<h2>Fixes</h2><div class="panel"><table>{% for r in rems %}<tr><td>{{ r.status }}</td><td>{% if r.pr_url %}<a href="{{ r.pr_url }}">{{ r.pr_url }}</a>{% endif %}</td><td class="small">{{ r.summary[:200] }}</td></tr>{% endfor %}</table></div>{% endif %}
+{% if notes %}<h2>Notifications</h2><div class="panel"><table>{% for n in notes %}<tr><td class="small">{{ n.sent_at.strftime('%m-%d %H:%M') }}</td><td>{{ n.channel }}</td><td class="small">{{ n.subject }}</td><td class="{{ 'ok' if n.ok else 'critical' }} small">{{ 'sent' if n.ok else n.error }}</td></tr>{% endfor %}</table></div>{% endif %}
+{% endblock %}
