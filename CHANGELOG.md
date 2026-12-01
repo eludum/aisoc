@@ -13,4 +13,9 @@ First public release.
 * Scanners: k8s-posture, k8s-drift, trivy-operator, tls, dns-email, exposure,
   image-freshness, prometheus-checks, loki-watch, headscale, github; manual findings.
 * Break-glass responder (Claude Code Remote Control in-cluster) and `aisoc sentinel`.
+* `trivy-image` scanner for images outside the cluster (client/server against
+  trivy-operator's server).
+* Incidents announce new distinct alerts ("+N NEW") at most every `update_minutes`.
+* Scanner alerts (drift, new port, new node) auto-resolve like other point-in-time events.
+* Additive schema upgrades on start.
 * Weekly digest, Prometheus metrics, server-rendered UI, Helm chart.
