@@ -184,3 +184,44 @@ def test_email_daily_limit():
     assert n.mail(Message(title="digest", body=""), bypass_limit=True)
     with soc.db.session() as s:
         assert s.query(Notification).filter(Notification.ok == 0).count() == 1
+
+
+def test_dispatch_announces_new_distinct_alerts_in_open_incident():
+    soc = AISOC(settings())
+    fake = FakeNotifier()
+    d = Dispatcher(soc.settings, soc.db, soc.policy, fake)
+    def err(msg):
+        return from_alertmanager({"alerts": [{"status": "firing", "labels": {
+            "alertname": "AppErrorOccurred", "severity": "warning", "app": "shop",
+            "error_excerpt": msg}}]})
+    soc.ingest(err("db timeout"))
+    with soc.db.session() as s:
+        s.query(Incident).one().opened_at = utcnow() - timedelta(minutes=1)
+    d.tick()
+    assert len(fake.mailed) == 1
+    soc.ingest(err("db timeout"))          # same error again: silent
+    soc.ingest(err("KeyError: price"))     # a different error joins the incident
+    d.tick()
+    assert len(fake.mailed) == 1           # inside the 5 min update window
+    with soc.db.session() as s:
+        s.query(Incident).one().last_notified_at = utcnow() - timedelta(minutes=6)
+    d.tick()
+    assert len(fake.mailed) == 2 and "+1 NEW" in fake.mailed[1].title
+    assert "KeyError" not in fake.mailed[0].body
+    d.tick()
+    assert len(fake.mailed) == 2           # announced once
+
+
+def test_additive_migration(tmp_path):
+    import sqlite3
+
+    from aisoc.db import Database
+
+    path = tmp_path / "old.db"
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE incidents (id INTEGER PRIMARY KEY, title VARCHAR(300))")
+    con.commit()
+    con.close()
+    Database(f"sqlite:///{path}").create_all()
+    cols = {r[1] for r in sqlite3.connect(path).execute("PRAGMA table_info(incidents)")}
+    assert {"notified_alert_ids", "criticality", "analysis"} <= cols

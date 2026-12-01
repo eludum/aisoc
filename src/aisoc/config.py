@@ -65,6 +65,10 @@ class RouteConfig(BaseModel):
     notify_resolved: bool = True
     # Re-notify an unresolved, unacknowledged incident after this many minutes (0 = never).
     repeat_minutes: int = 0
+    # Announce alerts that join an already-announced incident (a *different* error in the
+    # same app, a second drift event ...), at most once per `update_minutes`.
+    notify_updates: bool = True
+    update_minutes: int = 5
     analyze: bool = True
     remediate: bool = False
 
@@ -76,7 +80,8 @@ def _default_routes() -> dict[str, RouteConfig]:
         "P2": RouteConfig(push=True, push_priority=4, email=True, analyze=True, remediate=True),
         "P3": RouteConfig(push=False, push_priority=3, email=True, notify_resolved=False,
                           analyze=True, remediate=True),
-        "P4": RouteConfig(push=False, email=False, notify_resolved=False, analyze=False),
+        "P4": RouteConfig(push=False, email=False, notify_resolved=False, analyze=False,
+                          notify_updates=False),
     }
 
 

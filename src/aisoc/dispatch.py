@@ -32,8 +32,11 @@ def incident_url(settings: Settings, inc_id: int) -> str:
     return f"{base}/incidents/{inc_id}" if base else ""
 
 
-def format_incident(settings: Settings, inc: Incident, *, kind: str) -> Message:
+def format_incident(settings: Settings, inc: Incident, *, kind: str,
+                    new_alert_ids: set[int] | None = None) -> Message:
     firing = [a for a in inc.alerts if a.status == "firing"]
+    if kind == "update" and new_alert_ids:
+        firing = [a for a in inc.alerts if a.id in new_alert_ids]
     lines = []
     if kind == "resolved":
         lines.append(f"Resolved after {_dur(inc)}.")
@@ -52,7 +55,7 @@ def format_incident(settings: Settings, inc: Incident, *, kind: str) -> Message:
         lines.append("Next steps:")
         lines.extend(f"- {s}" for s in analysis["next_steps"][:4])
     prefix = {"new": "", "escalated": "ESCALATED ", "repeat": "STILL OPEN ",
-              "resolved": "RESOLVED "}[kind]
+              "resolved": "RESOLVED ", "update": f"+{len(firing)} NEW "}[kind]
     title = f"[{inc.criticality}] {prefix}{settings.cluster_name}: {inc.title}"
     url = incident_url(settings, inc.id)
     actions = []
@@ -78,9 +81,9 @@ class Dispatcher:
         self.policy = policy
         self.notifier = notifier
 
-    def _send(self, inc: Incident, kind: str) -> None:
+    def _send(self, inc: Incident, kind: str, new_alert_ids: set[int] | None = None) -> None:
         route = self.policy.route(inc.criticality)
-        msg = format_incident(self.settings, inc, kind=kind)
+        msg = format_incident(self.settings, inc, kind=kind, new_alert_ids=new_alert_ids)
         if route.push and kind != "resolved":
             msg.priority = route.push_priority
             self.notifier.push(msg)
@@ -88,6 +91,11 @@ class Dispatcher:
             self.notifier.push(msg)
         if route.email:
             self.notifier.mail(msg)
+
+    @staticmethod
+    def _new_alerts(inc: Incident) -> set[int]:
+        seen = set(inc.notified_alert_ids or [])
+        return {a.id for a in inc.alerts if a.status == "firing" and a.id not in seen}
 
     def tick(self, resolved_ids: list[int] | None = None) -> None:
         now = utcnow()
@@ -105,6 +113,10 @@ class Dispatcher:
                     self._send(inc, "new")
                 elif CRIT_ORDER[inc.criticality] < CRIT_ORDER[inc.notified_criticality]:
                     self._send(inc, "escalated")
+                elif (new := self._new_alerts(inc)) and route.notify_updates and not inc.is_storm \
+                        and inc.last_notified_at \
+                        and now - inc.last_notified_at >= timedelta(minutes=route.update_minutes):
+                    self._send(inc, "update", new)
                 elif (route.repeat_minutes and inc.status == "open"
                       and inc.last_notified_at
                       and now - inc.last_notified_at >= timedelta(minutes=route.repeat_minutes)):
@@ -113,6 +125,7 @@ class Dispatcher:
                     continue
                 inc.notified_criticality = inc.criticality
                 inc.last_notified_at = now
+                inc.notified_alert_ids = sorted({a.id for a in inc.alerts})
             for iid in resolved_ids or []:
                 inc = s.get(Incident, iid)
                 if inc is None or inc.notified_criticality is None:

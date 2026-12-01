@@ -73,6 +73,8 @@ class Incident(Base):
     # Highest criticality we already notified for; escalation re-notifies.
     notified_criticality: Mapped[str | None] = mapped_column(String(2), nullable=True)
     last_notified_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
+    # Alert ids already included in a notification (for "new alerts joined" updates).
+    notified_alert_ids: Mapped[list[Any]] = mapped_column(JSON, default=list)
     analysis: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     analysis_status: Mapped[str] = mapped_column(String(20), default="pending")
     # pending | running | done | skipped | failed
