@@ -20,6 +20,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from typing import Any
 
 import httpx
@@ -41,6 +42,17 @@ def child_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
     env.update(extra or {})
     return env
+
+
+def has_claude_credentials() -> bool:
+    """A token in the environment, or a persisted `claude login` in $HOME."""
+    if os.environ.get("CLAUDE_CODE_OAUTH_TOKEN") or os.environ.get("ANTHROPIC_API_KEY"):
+        return True
+    home = os.environ.get("HOME", "")
+    if os.path.exists(os.path.join(home, ".claude", ".credentials.json")):
+        return True
+    # macOS keeps the login in the keychain; assume a workstation install is logged in.
+    return sys.platform == "darwin"
 
 
 class LLMError(RuntimeError):
@@ -70,7 +82,7 @@ class LLM:
     @property
     def enabled(self) -> bool:
         if self.cfg.provider == "claude-cli":
-            return shutil.which("claude") is not None
+            return shutil.which("claude") is not None and has_claude_credentials()
         if self.cfg.provider == "anthropic":
             return bool(self.cfg.api_key)
         return False

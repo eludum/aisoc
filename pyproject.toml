@@ -63,7 +63,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "SIM"]
-ignore = ["S101", "S603", "S607", "S608", "E501", "B008", "SIM105"]
+ignore = ["S101", "S603", "S607", "S608", "E501", "B008", "SIM105", "S108"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S"]

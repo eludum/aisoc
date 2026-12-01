@@ -82,6 +82,9 @@ spec:
     metadata:
       labels: {app.kubernetes.io/name: aisoc, app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: responder}
     spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
       serviceAccountName: {{ $name }}
       securityContext: {fsGroup: 10001}
       containers:

@@ -18,6 +18,7 @@ ARG TARGETARCH
 # Pinned, checksum-verified downloads. Bump deliberately.
 ARG CLAUDE_VERSION=2.1.334
 ARG KUBECTL_VERSION=v1.36.2
+ARG TRIVY_VERSION=0.76.2
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates jq \
     && rm -rf /var/lib/apt/lists/*
 RUN set -eu; \
@@ -30,6 +31,14 @@ RUN set -eu; \
     curl -fsSL -o /kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl"; \
     curl -fsSL -o /kubectl.sha256 "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl.sha256"; \
     echo "$(cat /kubectl.sha256)  /kubectl" | sha256sum -c -; chmod 0755 /kubectl
+RUN set -eu; \
+    case "$TARGETARCH" in amd64) a=64bit ;; arm64) a=ARM64 ;; esac; \
+    f="trivy_${TRIVY_VERSION}_Linux-${a}.tar.gz"; \
+    base="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"; \
+    curl -fsSL -o "/$f" "$base/$f"; \
+    curl -fsSL "$base/trivy_${TRIVY_VERSION}_checksums.txt" | grep " $f\$" > /trivy.sum; \
+    cd / && sha256sum -c /trivy.sum; \
+    tar -xzf "/$f" -C / trivy; chmod 0755 /trivy
 
 FROM python:${PYTHON_VERSION}-slim
 LABEL org.opencontainers.image.source="https://github.com/eludum/aisoc" \
@@ -43,6 +52,7 @@ RUN apt-get update \
     && useradd --create-home --uid 10001 aisoc
 COPY --from=tools /claude /usr/local/bin/claude
 COPY --from=tools /kubectl /usr/local/bin/kubectl
+COPY --from=tools /trivy /usr/local/bin/trivy
 COPY --from=build /app/.venv /app/.venv
 COPY deploy/responder/responder.sh /usr/local/bin/responder
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 HOME=/home/aisoc \

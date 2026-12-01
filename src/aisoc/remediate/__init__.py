@@ -26,7 +26,7 @@ from typing import Any
 import httpx
 from sqlalchemy import select
 
-from ..analyze.llm import child_env, extract_json
+from ..analyze.llm import child_env, extract_json, has_claude_credentials
 from ..config import RepoConfig, Settings
 from ..db import Database
 from ..models import Finding, Incident, Remediation, utcnow
@@ -114,7 +114,8 @@ class RemediationWorker:
 
     @property
     def enabled(self) -> bool:
-        return self.cfg.enabled and bool(self.cfg.repos) and shutil.which("claude") is not None
+        return (self.cfg.enabled and bool(self.cfg.repos) and shutil.which("claude") is not None
+                and has_claude_credentials())
 
     # ------------------------------------------------------------------ queue
     def enqueue(self, subject_type: str, subject_id: int, repo: str = "") -> int | None:

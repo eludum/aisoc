@@ -6,13 +6,14 @@ from .base import FindingData, ScanContext, Scanner, ScanResult
 from .images import ImageFreshnessScanner
 from .kubernetes import DriftScanner, PostureScanner, TrivyOperatorScanner
 from .network import DNSEmailScanner, ExposureScanner, TLSScanner
+from .trivy_image import TrivyImageScanner
 from .watchers import GitHubScanner, HeadscaleScanner, LokiWatchScanner, PrometheusChecksScanner
 
 ALL: dict[str, type[Scanner]] = {
     s.name: s for s in (
         PostureScanner, DriftScanner, TrivyOperatorScanner, TLSScanner, DNSEmailScanner,
         ExposureScanner, ImageFreshnessScanner, PrometheusChecksScanner, LokiWatchScanner,
-        HeadscaleScanner, GitHubScanner,
+        HeadscaleScanner, GitHubScanner, TrivyImageScanner,
     )
 }
 
