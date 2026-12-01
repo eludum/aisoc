@@ -56,7 +56,8 @@ def from_falco(payload: dict[str, Any]) -> list[RawAlert]:
     if payload.get("hostname"):
         labels.setdefault("node", payload["hostname"])
     for tag in payload.get("tags") or []:
-        labels[f"tag_{tag}"] = "true"
+        if tag:
+            labels[f"tag_{tag}"] = "true"
     prio = str(payload.get("priority", "warning")).lower()
     # Falco events are point-in-time: there is no "resolved". Correlation's resolve
     # grace closes them; each distinct (rule, pod, cmdline) is its own fingerprint.

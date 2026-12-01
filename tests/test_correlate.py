@@ -96,3 +96,14 @@ def test_point_in_time_alerts_expire():
                  now=now)
         c.sweep(s, now + timedelta(minutes=6))       # alert expires
         assert c.sweep(s, now + timedelta(minutes=12))  # then the incident resolves
+
+
+def test_scanner_alerts_expire_like_point_in_time():
+    db, c = make()
+    now = utcnow()
+    with db.session() as s:
+        c.ingest(s, [RawAlert(source="scanner:k8s-drift", name="ClusterDrift namespace added",
+                              status="firing", severity="high", labels={"object": "/x"},
+                              category="security")], now=now)
+        c.sweep(s, now + timedelta(minutes=6))
+        assert c.sweep(s, now + timedelta(minutes=12))

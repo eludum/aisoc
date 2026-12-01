@@ -15,8 +15,8 @@ Rules, in order:
 5. Otherwise a new incident is opened.
 
 An incident resolves once all its alerts have been resolved for ``resolve_grace_minutes``.
-Point-in-time sources (Falco, CrowdSec) never send "resolved"; their alerts auto-resolve
-after the same grace period of silence.
+Point-in-time sources (Falco, CrowdSec, scanner alerts such as drift) never send
+"resolved"; their alerts auto-resolve after the same grace period of silence.
 """
 
 from __future__ import annotations
@@ -229,9 +229,10 @@ class Correlator:
         now = now or utcnow()
         grace = timedelta(minutes=self.cfg.resolve_grace_minutes)
         # Point-in-time alerts expire after a quiet grace period.
-        stale = s.scalars(select(Alert).where(Alert.status == "firing",
-                                              Alert.source.in_(POINT_IN_TIME_SOURCES),
-                                              Alert.last_seen < now - grace)).all()
+        stale = s.scalars(select(Alert).where(
+            Alert.status == "firing",
+            Alert.source.in_(POINT_IN_TIME_SOURCES) | Alert.source.like("scanner:%"),
+            Alert.last_seen < now - grace)).all()
         touched = set()
         for a in stale:
             a.status = "resolved"
