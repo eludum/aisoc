@@ -42,8 +42,10 @@ class TrivyImageScanner(Scanner):
             rx = re.compile(pattern)
             tags = [t for t in reg.tags(registry, repo) if rx.search(t)]
             if not tags:
+                self.errors.append(f"{repo_ref}: no tags match {pattern!r}")
                 continue
-            dated = [(reg.created(registry, repo, t), t) for t in tags[-30:]]
+            # Registry tag lists are lexical, not chronological: date them all (bounded).
+            dated = [(reg.created(registry, repo, t), t) for t in tags[-80:]]
             dated = [d for d in dated if d[0] is not None]
             if dated:
                 images.append(f"{repo_ref}:{max(dated)[1]}")
@@ -51,6 +53,7 @@ class TrivyImageScanner(Scanner):
 
     def scan(self, ctx: ScanContext) -> ScanResult:
         res = ScanResult()
+        self.errors = res.errors
         if shutil.which("trivy") is None:
             res.errors.append("trivy binary not found")
             res.complete = False
