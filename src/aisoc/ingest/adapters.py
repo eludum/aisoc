@@ -59,6 +59,13 @@ def from_falco(payload: dict[str, Any]) -> list[RawAlert]:
         if tag:
             labels[f"tag_{tag}"] = "true"
     prio = str(payload.get("priority", "warning")).lower()
+    # Dedupe on what the event *is* (rule + workload), not on volatile fields: pod
+    # suffixes, connection tuples and command lines differ on every event.
+    import hashlib
+    ident = "|".join(str(labels.get(k, "")) for k in ("rule", "namespace", "container", "image",
+                                                       "node" if not labels.get("namespace")
+                                                       else "namespace"))
+    fingerprint = hashlib.sha256(ident.encode()).hexdigest()[:32]
     # Falco events are point-in-time: there is no "resolved". Correlation's resolve
     # grace closes them; each distinct (rule, pod, cmdline) is its own fingerprint.
     return [RawAlert(
@@ -70,6 +77,7 @@ def from_falco(payload: dict[str, Any]) -> list[RawAlert]:
         labels=labels,
         starts_at=parse_time(payload.get("time")),
         category="security",
+        fingerprint=fingerprint,
     )]
 
 

@@ -225,3 +225,14 @@ def test_additive_migration(tmp_path):
     Database(f"sqlite:///{path}").create_all()
     cols = {r[1] for r in sqlite3.connect(path).execute("PRAGMA table_info(incidents)")}
     assert {"notified_alert_ids", "criticality", "analysis"} <= cols
+
+
+def test_falco_fingerprint_ignores_volatile_fields():
+    base = {"rule": "Contact K8S API Server From Container", "priority": "Notice",
+            "output_fields": {"k8s.ns.name": "ns", "container.name": "c",
+                              "container.image.repository": "img"}}
+    a = dict(base, output_fields=dict(base["output_fields"], **{"k8s.pod.name": "p-1",
+                                                               "fd.name": "1.2.3.4:5"}))
+    b = dict(base, output_fields=dict(base["output_fields"], **{"k8s.pod.name": "p-2",
+                                                               "fd.name": "1.2.3.4:6"}))
+    assert from_falco(a)[0].fingerprint == from_falco(b)[0].fingerprint
