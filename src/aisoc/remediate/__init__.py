@@ -206,7 +206,8 @@ class RemediationWorker:
 
     @property
     def enabled(self) -> bool:
-        return (self.cfg.enabled and bool(self.cfg.repos or self.cfg.discover.owner) and shutil.which("claude") is not None
+        return (self.cfg.enabled and bool(self.cfg.repos or self.cfg.discover.owner)
+                and bool(self.cfg.github_token or self.cfg.dry_run) and shutil.which("claude") is not None
                 and has_claude_credentials())
 
     # ------------------------------------------------------------------ queue

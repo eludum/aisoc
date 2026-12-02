@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6 — 2026-12-02
+
+* The fix worker waits for `remediation.github_token` (unless `dry_run`) instead of failing
+  every job at `git clone`.
+
 ## 0.1.5 — 2026-12-02
 
 * **`azure` scanner**: Azure Container Apps/Jobs get the same depth as the cluster —

@@ -1,6 +1,6 @@
 [project]
 name = "aisoc"
-version = "0.1.5"
+version = "0.1.6"
 description = "A small, self-hosted AI security operations center: groups alerts into incidents, scans for weaknesses, pages by criticality, and proposes fixes as pull requests."
 readme = "README.md"
 license = "Apache-2.0"
