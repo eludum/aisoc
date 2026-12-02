@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .azure import AzureScanner
 from .base import FindingData, ScanContext, Scanner, ScanResult
 from .images import ImageFreshnessScanner
 from .kubernetes import DriftScanner, PostureScanner, TrivyOperatorScanner
@@ -13,7 +14,7 @@ ALL: dict[str, type[Scanner]] = {
     s.name: s for s in (
         PostureScanner, DriftScanner, TrivyOperatorScanner, TLSScanner, DNSEmailScanner,
         ExposureScanner, ImageFreshnessScanner, PrometheusChecksScanner, LokiWatchScanner,
-        HeadscaleScanner, GitHubScanner, TrivyImageScanner,
+        HeadscaleScanner, GitHubScanner, TrivyImageScanner, AzureScanner,
     )
 }
 

@@ -15,7 +15,9 @@ Enable a scanner by listing it under `scanners:`; each accepts `interval_minutes
 | `prometheus-checks` | 30 min | any PromQL expression that returns rows (backups, RAID, SMART, replication …) | — |
 | `loki-watch` | 2 min | — | first time a key is seen in a log query (SSH login sources, sudo users, honeytoken reads) |
 | `headscale` | 5 min | nodes offline > `stale_days`, missing ACL policy | a new node joined the tailnet |
-| `github` | 12 h | open critical/high Dependabot alerts, open secret-scanning alerts, Dependabot disabled on active repos, public repos without secret scanning | — |
+| `github` | 12 h | open critical/high Dependabot alerts, open secret-scanning alerts, Dependabot disabled on active repos, public repos without secret scanning, a token expiring within 14 days | — |
+| `trivy-image` | 12 h | fixable CVEs in images that do not run in the cluster | — |
+| `azure` | 12 h | per Container App/Job: CVEs, baked-in secrets and misconfigurations of the **exact running image**, plain-text secrets in env vars, HTTP on external ingress, `latest` tags, missing probes, unready latest revision, images older than `stale_days`; PostgreSQL open to the internet/all of Azure; storage with public blob access or old TLS | — |
 
 ## Options
 
@@ -66,6 +68,33 @@ See [integrations.md](integrations.md#ssh-logins) for shipping journald to Loki.
 ### `github`
 `owner`, `token` (classic PAT with `repo` + `security_events`, or fine-grained with
 Dependabot alerts / secret scanning read), `repos` (optional list), `include_archived`.
+
+### `azure`
+
+Covers apps you run for others on Azure Container Apps the same way as the cluster. One
+read-only service principal per tenant:
+
+```bash
+az account set -s <subscription>
+az ad sp create-for-rbac --name aisoc-reader --role Reader \
+  --scopes /subscriptions/<subscription-id> --years 1
+```
+
+```yaml
+azure:
+  options:
+    server: http://trivy-service.trivy-system:4954
+    credentials: {ghcr.io: {username: ..., password: ...}}
+    stale_days: 45
+    tenants:
+      - {name: client-a, tenant_id: ..., client_id: ..., client_secret: "${AZURE_A_SECRET}",
+         subscriptions: [...], target_repos: {"org/app": app}}
+```
+
+Reader cannot read secret values and the scanner never stores them: a plain-text secret
+finding names the variable, not its value. Subscription scope means newly deployed apps
+are picked up without a config change. Public placeholder keys (the Azurite emulator key,
+AWS's documented example key) are not reported as secrets.
 
 ## Manual findings
 

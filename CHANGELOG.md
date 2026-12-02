@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.5 — 2026-12-02
+
+* **`azure` scanner**: Azure Container Apps/Jobs get the same depth as the cluster —
+  trivy on the exact running image (CVEs, baked-in secrets, misconfigurations), app
+  configuration (plain-text secrets in env, insecure ingress, `latest`, probes, unready
+  revisions, stale images), plus exposed PostgreSQL and storage accounts.
+* Image secret scanning ignores public placeholder keys (Azurite, AWS example key).
+
 ## 0.1.4 — 2026-12-02
 
 * **Repository approval**: discovered repositories stay *pending* until you approve them
