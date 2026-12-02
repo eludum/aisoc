@@ -44,6 +44,15 @@ serviceMonitor:
   enabled: false
   labels: {}
 
+# Grafana dashboard (incidents, findings by priority, what is done, pipeline health) as a
+# ConfigMap for the Grafana sidecar. Needs the ServiceMonitor (or another scrape of /metrics).
+grafanaDashboard:
+  enabled: false
+  label: grafana_dashboard
+  labelValue: "1"
+  namespace: ""          # default: release namespace (sidecar must search it)
+  annotations: {}        # e.g. {grafana_folder: Security}
+
 prometheusRule:
   enabled: false
   labels: {}

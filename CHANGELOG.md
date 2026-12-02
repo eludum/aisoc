@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2 — 2026-12-02
+
+* **Grafana dashboard** shipped with the chart (`grafanaDashboard.enabled`): open incidents,
+  findings to do by priority, what got fixed, trends, scanner freshness.
+* New state metrics computed from the database on scrape: `aisoc_findings`,
+  `aisoc_incidents`, `aisoc_remediation_jobs`, `aisoc_finding_info`, `aisoc_incident_info`,
+  `aisoc_scanner_last_run_timestamp_seconds`.
+
 ## 0.1.1 — 2026-12-02
 
 * P1 security pushes carry a one-tap **Launch responder** button

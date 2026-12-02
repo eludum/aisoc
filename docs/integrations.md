@@ -146,6 +146,34 @@ is Renovate's job and it already opens PRs. Run it self-hosted on a schedule (a
 CronJob) or as the GitHub app; aisoc's `github` scanner surfaces what is still
 vulnerable after Renovate's PRs, and `image-freshness` covers the running cluster.
 
+## Grafana
+
+The chart ships a dashboard (`deploy/helm/aisoc/dashboards/aisoc.json`) for the Grafana
+sidecar that kube-prometheus-stack and the grafana chart run:
+
+```yaml
+serviceMonitor: {enabled: true, labels: {release: <your prometheus release>}}
+grafanaDashboard: {enabled: true}   # label grafana_dashboard: "1"
+```
+
+Without Helm, import the JSON by hand. It shows open incidents (P1/P2 first), the findings
+still to do sorted by severity (with the fix PR when one is open), what was fixed or
+risk-accepted in the last 30 days, trends, and how fresh each scanner is.
+
+It is fed by state gauges aisoc computes from its database on every scrape:
+
+| Metric | Labels |
+|---|---|
+| `aisoc_findings` | status, severity, scanner, category (count) |
+| `aisoc_incidents` | status, criticality, category (count) |
+| `aisoc_remediation_jobs` | status (count) |
+| `aisoc_finding_info` | one series per open or recently closed finding; value = first seen |
+| `aisoc_incident_info` | one series per open or recently resolved incident; value = opened |
+| `aisoc_scanner_last_run_timestamp_seconds` | scanner |
+
+The per-item series are capped at 500 each; Grafana is for overview, the aisoc UI for
+acting on items.
+
 ## Generic webhook
 
 ```json

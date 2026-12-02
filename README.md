@@ -35,6 +35,7 @@ team.
 | **Break-glass responder** | A Claude Code session running inside the cluster with a containment-scoped service account, launched by aisoc (UI button, push action, or automatically on a P1 security incident) and driven from the Claude app via Remote Control. Every action asks for your approval. |
 | **Dead-man's switches** | aisoc pages if Alertmanager's `Watchdog` stops arriving, and `aisoc sentinel` — a tiny second process on another node or site — pages if aisoc itself or your monitoring goes dark. |
 | **Weekly digest** | One e-mail with the week's incidents, all open findings by category, what was fixed, and aisoc's own health. |
+| **Grafana dashboard** | Shipped with the chart: open incidents, findings still to do by priority, what got fixed, trends and scanner freshness, from state metrics on `/metrics`. |
 
 ## What it deliberately does not do
 

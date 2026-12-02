@@ -15,7 +15,7 @@ from fastapi.templating import Jinja2Templates
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy import select
 
-from .. import __version__
+from .. import __version__, metrics
 from ..ingest.adapters import ADAPTERS
 from ..models import Alert, Finding, Incident, Notification, Remediation, utcnow
 from ..policy import SEVERITY_ORDER
@@ -55,6 +55,7 @@ def finding_dict(f: Finding) -> dict[str, Any]:
 
 def create_app(soc: AISOC) -> FastAPI:
     cfg = soc.settings
+    metrics.register_state(soc.db)
 
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI):
