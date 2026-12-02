@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 — 2026-12-02
+
+* P1 security pushes carry a one-tap **Launch responder** button
+  (`responder.public_launch_url`).
+* Falco events dedupe on rule + workload instead of volatile fields.
+
 ## 0.1.0 — 2026-12-02
 
 First public release.
