@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.4 — 2026-12-02
+
+* **Repository approval**: discovered repositories stay *pending* until you approve them
+  (signed one-click link in the e-mail, push, or the new *Repos* page). Undecided ones are
+  re-sent every 24 h and pushed to the phone after 72 h. `GET /api/v1/repos/allowed`
+  gives configured + approved repos (e.g. for Renovate).
+* **Links in every notification**: aisoc UI, Grafana dashboard, Grafana Explore logs for
+  the workload, runbook/dashboard annotations, fix PRs, finding details; HTML e-mail with
+  buttons. Fix-PR and analysis notifications are e-mailed too, not only pushed.
+* **Fix it (auto)**: with `responder.allow_auto`, P1 (configurable) notifications offer a
+  second launch that runs the responder with permission prompts bypassed (bounded by its
+  RBAC) and starts on the incident immediately — steer it from the Claude app.
+  `responder.launch_criticalities` / `launch_security_only` choose which incidents get
+  launch buttons. E-mail launch links open a confirm page (mail scanners pre-fetch links).
+
 ## 0.1.3 — 2026-12-02
 
 * `remediation.discover`: add every active repository of a GitHub owner automatically,

@@ -123,8 +123,19 @@ class Kubernetes:
                 return ""
             return r.text[-8000:]
 
+    def restart_deployment(self, namespace: str, deployment: str) -> None:
+        """Rollout restart (the responder only: to switch between ask and auto mode)."""
+        from datetime import UTC, datetime
+
+        with self._client() as c:
+            r = c.patch(f"/apis/apps/v1/namespaces/{namespace}/deployments/{deployment}",
+                        json={"spec": {"template": {"metadata": {"annotations": {
+                            "aisoc/restartedAt": datetime.now(UTC).isoformat()}}}}},
+                        headers={"Content-Type": "application/merge-patch+json"})
+            r.raise_for_status()
+
     def patch_scale(self, namespace: str, deployment: str, replicas: int) -> None:
-        """The single write aisoc performs: scaling the break-glass responder (0 ↔ 1)."""
+        """The only writes aisoc performs are on the break-glass responder (0 ↔ 1)."""
         with self._client() as c:
             r = c.patch(f"/apis/apps/v1/namespaces/{namespace}/deployments/{deployment}/scale",
                         json={"spec": {"replicas": replicas}},

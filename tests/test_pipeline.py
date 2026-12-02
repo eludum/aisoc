@@ -162,7 +162,7 @@ def test_http_ingest_auth_and_ui():
         assert r.status_code == 200 and r.json()["accepted"] == 1
         assert c.get("/api/v1/incidents").status_code == 401
         assert c.get("/api/v1/incidents", auth=("u", "p")).json()[0]["criticality"] == "P2"
-        for path in ("/", "/incidents", "/incidents/1", "/findings", "/remediations"):
+        for path in ("/", "/incidents", "/incidents/1", "/findings", "/remediations", "/repos"):
             assert c.get(path, auth=("u", "p")).status_code == 200, path
         r = c.post("/api/v1/findings/import", auth=("u", "p"),
                    content="- {key: m1, title: Manual, severity: high}\n")
@@ -250,3 +250,52 @@ def test_p1_security_push_has_launch_button():
         inc = s.query(Incident).one()
         msg = format_incident(soc.settings, inc, kind="new")
     assert any(a["label"] == "Launch responder" and "token=lt" in a["url"] for a in msg.actions)
+
+
+def test_incident_links_auto_fix_and_public_pages(monkeypatch):
+    from aisoc.dispatch import format_incident
+    from aisoc.ingest import RawAlert
+    from aisoc.links import sign
+    from aisoc.web.app import create_app
+
+    soc = AISOC(settings(
+        responder={"enabled": True, "launch_token": "lt", "allow_auto": True,
+                   "public_launch_url": "https://x.example", "launch_security_only": False,
+                   "launch_criticalities": ["P1", "P2"]},
+        notify={"grafana_url": "https://g.example", "loki_datasource_uid": "loki",
+                "link_secret": "k"}))
+    soc.ingest([RawAlert(source="alertmanager", name="ApiDown", status="firing",
+                         severity="critical", labels={"namespace": "api"},
+                         annotations={"runbook_url": "https://wiki.example/api-down"})])
+    with soc.db.session() as s:
+        msg = format_incident(soc.settings, s.query(Incident).one(), kind="new")
+    labels = [a["label"] for a in msg.actions]
+    assert labels == ["Open", "Launch responder", "Fix it (auto)"]
+    text = msg.text_with_links()
+    assert "https://wiki.example/api-down" in text and "/explore?" in text
+    assert "mode=auto" in text and "https://g.example/d/aisoc-overview" in text
+    assert 'href="https://wiki.example/api-down"' in msg.html_with_links()
+
+    launched = {}
+    monkeypatch.setattr(soc.responder.kube, "patch_scale", lambda *a: launched.update(a=a))
+    monkeypatch.setattr(soc.responder.kube.__class__, "enabled", property(lambda _: True))
+    with TestClient(create_app(soc)) as c:
+        # GET never acts (mail scanners pre-fetch links), POST does.
+        assert c.get("/api/v1/responder/launch?token=bad").status_code == 401
+        assert "Fix it (auto)" in c.get("/api/v1/responder/launch?token=lt&mode=auto&incident=1").text
+        assert not launched
+        r = c.post("/api/v1/responder/launch", data={"token": "lt", "mode": "auto",
+                                                     "incident": "1"})
+        assert r.status_code == 200 and launched
+        assert soc.responder.session()["mode"] == "auto"
+        assert "Autonomous mode" in soc.responder.session()["prompt"]
+        # Signed repo links
+        assert c.get("/api/v1/public/repo?name=api&sig=nope").status_code == 403
+        sig = sign(soc.settings, "repo", "api")
+        assert c.get(f"/api/v1/public/repo?name=api&sig={sig}").status_code == 200
+        r = c.post("/api/v1/public/repo", data={"name": "api", "sig": sig,
+                                                "decision": "approved"})
+        assert r.status_code == 200
+        assert soc.db.get_kv("repo:state:api") == "approved"
+        assert c.get("/api/v1/repos/allowed").status_code == 401
+        assert c.get("/api/v1/repos/allowed?token=t").json() == []

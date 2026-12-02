@@ -67,26 +67,59 @@ def _slug(text: str, n: int = 40) -> str:
 
 
 class RepoCatalog:
-    """Configured repositories plus, optionally, every active repository of an owner."""
+    """Configured repositories plus, optionally, every active repository of an owner.
 
-    def __init__(self, cfg: RemediationConfig) -> None:
+    With ``discover.require_approval`` a discovered repository is *pending* until the
+    operator approves it (or ignores it); only configured and approved ones are used.
+    Decisions live in the KV table (``repo:state:<name>``).
+    """
+
+    def __init__(self, cfg: RemediationConfig, db: Database | None = None) -> None:
         self.cfg = cfg
+        self.db = db
         self._discovered: list[RepoConfig] = []
         self._fetched_at = 0.0
 
-    def all(self) -> list[RepoConfig]:
-        static = list(self.cfg.repos)
+    def _state(self, name: str) -> str:
+        if not self.cfg.discover.require_approval:
+            return "approved"
+        return (self.db.get_kv(f"repo:state:{name}") if self.db else None) or "pending"
+
+    def discovered(self) -> list[RepoConfig]:
         d = self.cfg.discover
         if not d.owner or not self.cfg.github_token:
-            return static
+            return []
         if time.monotonic() - self._fetched_at > d.refresh_minutes * 60 or not self._fetched_at:
             try:
                 self._discovered = self._discover()
             except Exception as e:  # noqa: BLE001 - keep the previous list on API errors
                 log.warning("repository discovery failed: %s", e)
             self._fetched_at = time.monotonic()
-        known = {r.name for r in static}
-        return static + [r for r in self._discovered if r.name not in known]
+        known = {r.name for r in self.cfg.repos}
+        return [r for r in self._discovered if r.name not in known]
+
+    def all(self) -> list[RepoConfig]:
+        """Repositories aisoc may work on: configured + approved discovered ones."""
+        return list(self.cfg.repos) + [r for r in self.discovered()
+                                       if self._state(r.name) == "approved"]
+
+    def inventory(self) -> list[dict[str, Any]]:
+        out = [{"name": r.name, "url": r.url, "description": r.description,
+                "state": "configured"} for r in self.cfg.repos]
+        out += [{"name": r.name, "url": r.url, "description": r.description,
+                 "state": self._state(r.name)} for r in self.discovered()]
+        return out
+
+    def info(self, name: str) -> dict[str, Any] | None:
+        return next((r for r in self.inventory() if r["name"] == name), None)
+
+    def pending(self) -> list[RepoConfig]:
+        return [r for r in self.discovered() if self._state(r.name) == "pending"]
+
+    def decide(self, name: str, state: str, by: str = "") -> None:
+        assert self.db is not None
+        self.db.set_kv(f"repo:state:{name}", state)
+        log.info("repository %s %s (%s)", name, state, by or "UI")
 
     def _discover(self) -> list[RepoConfig]:
         d = self.cfg.discover
@@ -169,7 +202,7 @@ class RemediationWorker:
         self.settings = settings
         self.cfg = settings.remediation
         self.db = db
-        self.catalog = RepoCatalog(self.cfg)
+        self.catalog = RepoCatalog(self.cfg, db)
 
     @property
     def enabled(self) -> bool:

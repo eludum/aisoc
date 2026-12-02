@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}Repositories{% endblock %}{% block content %}
+<h1>Repositories</h1>
+<p class="muted">Repositories aisoc may open fix PRs in (and Renovate may update). Configured ones come
+from <code>remediation.repos</code>; discovered ones need your approval.</p>
+<div class="panel"><table><tr><th>Repository</th><th>State</th><th>Description</th><th></th></tr>
+{% for r in repos %}<tr><td><a href="{{ r.url }}">{{ r.name }}</a></td><td>{{ r.state }}</td>
+<td class="small">{{ r.description }}</td>
+<td>{% if r.state != "configured" %}<form method="post" action="/repos/{{ r.name }}/approved" style="display:inline">
+<button {% if r.state == "approved" %}disabled{% endif %}>Approve</button></form>
+<form method="post" action="/repos/{{ r.name }}/ignored" style="display:inline">
+<button {% if r.state == "ignored" %}disabled{% endif %}>Ignore</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">No repositories configured or discovered.</td></tr>{% endfor %}</table></div>
+{% endblock %}

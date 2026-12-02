@@ -142,8 +142,15 @@ class EmailConfig(BaseModel):
 class NotifyConfig(BaseModel):
     ntfy: NtfyConfig = Field(default_factory=NtfyConfig)
     email: EmailConfig = Field(default_factory=EmailConfig)
-    # Link to the aisoc UI in notifications (optional).
+    # Base URL of the aisoc UI, for "open in aisoc" links (optional; may be internal).
     public_url: str = ""
+    # Grafana base URL: notifications link to the aisoc dashboard and to Explore for logs.
+    grafana_url: str = ""
+    dashboard_uid: str = "aisoc-overview"
+    loki_datasource_uid: str = ""  # with grafana_url: "logs" links per alert
+    # HMAC key for signed one-click links in e-mail/push (approve a repository ...). The
+    # links point at `responder.public_launch_url` (the publicly reachable base URL).
+    link_secret: str = ""
 
 
 class LLMConfig(BaseModel):
@@ -177,6 +184,12 @@ class RepoDiscoveryConfig(BaseModel):
     include_archived: bool = False
     exclude: list[str] = Field(default_factory=list)  # fnmatch patterns on the repo name
     refresh_minutes: int = 60
+    # New repositories wait for an explicit approve (e-mail link, push or UI) before aisoc
+    # or Renovate touch them. Undecided ones are re-sent every `remind_hours`; after
+    # `push_after_hours` the reminder also goes to the phone.
+    require_approval: bool = True
+    remind_hours: int = 24
+    push_after_hours: int = 72
 
 
 class RemediationConfig(BaseModel):
@@ -255,10 +268,16 @@ class ResponderConfig(BaseModel):
     max_runtime_minutes: int = 240
     # Shared secret for the one-tap "launch responder" button in push notifications.
     launch_token: str = ""
-    # Base URL under which the phone can reach `POST /api/v1/responder/launch` (expose only
-    # that path publicly). With it + launch_token, P1 security pushes carry a
-    # "Launch responder" button.
+    # Publicly reachable base URL for the action links (expose only
+    # `/api/v1/responder/launch` and `/api/v1/public/*`). With it + launch_token, pushes and
+    # e-mails for the criticalities below carry "Launch responder" links.
     public_launch_url: str = ""
+    launch_criticalities: list[str] = Field(default_factory=lambda: ["P1"])
+    launch_security_only: bool = True
+    # Also offer "Fix it (auto)": the session runs with permission prompts bypassed (still
+    # bounded by the responder's RBAC) and starts working on the incident immediately; you
+    # watch and steer it from the Claude app.
+    allow_auto: bool = False
 
 
 class DigestConfig(BaseModel):

@@ -19,6 +19,23 @@ and the containment playbooks — into `CLAUDE.md`, then runs
 `claude remote-control --name <cluster>-responder`. aisoc pushes a P1 notification
 saying the session is coming up.
 
+## Fix it (auto)
+
+With `responder.allow_auto: true`, notifications that carry a launch button also offer
+**Fix it (auto)**. The responder then starts with permission prompts *bypassed* and an
+opening instruction to confirm, contain and fix the incident, reversible actions first,
+with a timeline at the end. It appears in the Claude app under Remote Control like any
+session: open it to watch, interrupt or redirect it. When that session ends the pod keeps
+serving Remote Control, in the mode it was launched with, until it is stopped.
+
+What it can do is still bounded by the service account (`rbacMode`): with `containment`
+it cannot read Secrets, create workloads or change RBAC beyond deleting bindings. Tapping
+the button *is* the approval, so only enable this if you are comfortable with that trade.
+
+Which incidents get launch buttons: `launch_criticalities` (default `[P1]`) and
+`launch_security_only` (default true). E-mail links open a confirm page first, because
+mail security scanners pre-fetch links.
+
 ## Driving it
 
 * **Phone:** Claude app → Code → Remote Control → `<cluster>-responder`.

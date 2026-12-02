@@ -7,11 +7,13 @@ surfaced on the dashboard and in metrics, but it never blocks ingest or other ch
 from __future__ import annotations
 
 import logging
+import re
 import smtplib
 import ssl
 from dataclasses import dataclass, field
 from datetime import timedelta
 from email.message import EmailMessage
+from html import escape as html_escape
 
 import httpx
 from sqlalchemy import func, select
@@ -35,6 +37,30 @@ class Message:
     html: str = ""
     incident_id: int | None = None
     finding_id: int | None = None
+    # (label, url) pairs: rendered as a "Links" block in e-mail, as buttons in HTML mail.
+    links: list[tuple[str, str]] = field(default_factory=list)
+
+    def text_with_links(self) -> str:
+        links = [(lbl, u) for lbl, u in self.links if u]
+        if not links:
+            return self.body
+        return self.body + "\n\nLinks:\n" + "\n".join(f"- {lbl}: {u}" for lbl, u in links)
+
+    def html_with_links(self) -> str:
+        if self.html:
+            return self.html
+        links = [(lbl, u) for lbl, u in self.links if u]
+        esc = html_escape(self.body)
+        # Bare URLs inside the body become clickable too.
+        esc = re.sub(r"(https?://[^\s<]+)", r'<a href="\1">\1</a>', esc)
+        buttons = "".join(
+            f'<a href="{html_escape(u, quote=True)}" style="display:inline-block;margin:0 8px 8px 0;'
+            f'padding:8px 14px;border-radius:6px;background:#2563eb;color:#fff;'
+            f'text-decoration:none;font:600 14px sans-serif">{html_escape(lbl)}</a>'
+            for lbl, u in links)
+        return (f'<div style="font:14px/1.5 sans-serif;color:#111">'
+                f'<pre style="white-space:pre-wrap;font:14px/1.5 sans-serif;margin:0 0 16px">'
+                f'{esc}</pre>{buttons}</div>')
 
 
 class NtfyChannel:
@@ -91,9 +117,8 @@ class EmailChannel:
         em["Subject"] = msg.title[:250]
         em["From"] = self.cfg.sender
         em["To"] = ", ".join(self.cfg.recipients)
-        em.set_content(msg.body)
-        if msg.html:
-            em.add_alternative(msg.html, subtype="html")
+        em.set_content(msg.text_with_links())
+        em.add_alternative(msg.html_with_links(), subtype="html")
         try:
             with smtplib.SMTP(self.cfg.host, self.cfg.port, timeout=30) as smtp:
                 if self.cfg.starttls:

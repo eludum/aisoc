@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import secrets
+from html import escape as _h
 from pathlib import Path
 from typing import Any
 
@@ -15,10 +17,11 @@ from fastapi.templating import Jinja2Templates
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy import select
 
-from .. import __version__, metrics
+from .. import __version__, links, metrics
 from ..ingest.adapters import ADAPTERS
 from ..models import Alert, Finding, Incident, Notification, Remediation, utcnow
 from ..policy import SEVERITY_ORDER
+from ..remediate import GitHub
 from ..responder import briefing
 from ..scanners import ALL as SCANNERS
 from ..service import AISOC
@@ -241,17 +244,111 @@ def create_app(soc: AISOC) -> FastAPI:
             with soc.db.session() as s:
                 i = s.get(Incident, soc.responder.incident_id)
                 inc = incident_dict(i) if i else None
-        return briefing(cfg, inc)
+        return briefing(cfg, inc, soc.responder.mode)
 
-    @app.post("/api/v1/responder/launch")
-    def responder_launch(token: str = Query(default=""), incident: int | None = None,
-                         creds: HTTPBasicCredentials | None = Depends(basic)) -> dict:
-        # Either UI credentials or the one-tap launch token from a push notification.
+    @app.get("/api/v1/responder/session", dependencies=[Depends(ingest_auth)])
+    def responder_session() -> dict:
+        return soc.responder.session()
+
+    def _launch_allowed(token: str, creds: HTTPBasicCredentials | None) -> bool:
+        lt = cfg.responder.launch_token
+        if lt and token and _eq(token, lt):
+            return True
+        write_auth(creds)
+        return False
+
+    @app.get("/api/v1/responder/launch", response_class=HTMLResponse)
+    def responder_launch_page(token: str = Query(default=""), incident: int | None = None,
+                              mode: str = "ask") -> HTMLResponse:
+        """Confirm page for e-mail links: mail scanners pre-fetch GETs, so GET never acts."""
         lt = cfg.responder.launch_token
         if not (lt and token and _eq(token, lt)):
-            write_auth(creds)
-        return {"result": soc.responder.launch("launched from " + ("phone" if token else "UI"),
-                                               incident_id=incident)}
+            raise HTTPException(401, "invalid launch token")
+        what = (f"incident #{incident}" if incident else "a manual session")
+        if mode == "auto":
+            desc = ("Claude starts working on it <b>immediately, without asking</b> for each "
+                    "command (bounded by the responder's RBAC). Watch and steer from the "
+                    "Claude app → Code → Remote Control.")
+        else:
+            desc = "Claude investigates and asks your approval before every change."
+        return HTMLResponse(_public_page(
+            f"Launch responder for {what}?",
+            f"<p>{desc}</p><form method=post><input type=hidden name=token value=\"{_h(token)}\">"
+            f"<input type=hidden name=mode value=\"{_h(mode)}\">"
+            + (f"<input type=hidden name=incident value=\"{incident}\">" if incident else "")
+            + f"<button>{'Fix it (auto)' if mode == 'auto' else 'Launch responder'}</button></form>"))
+
+    @app.post("/api/v1/responder/launch")
+    async def responder_launch(request: Request, token: str = Query(default=""),
+                               incident: int | None = None, mode: str = Query(default="ask"),
+                               creds: HTTPBasicCredentials | None = Depends(basic)) -> Response:
+        # Query parameters (ntfy button) or a form post (confirm page / UI).
+        form: dict[str, Any] = {}
+        if request.headers.get("content-type", "").startswith(
+                "application/x-www-form-urlencoded"):
+            form = dict(await request.form())
+        token = token or str(form.get("token", ""))
+        mode = str(form.get("mode", mode))
+        if form.get("incident"):
+            incident = int(str(form["incident"]))
+        by_token = _launch_allowed(token, creds)
+        result = soc.responder.launch(
+            "launched from " + ("phone" if by_token else "UI") + (" (auto-fix)" if mode == "auto"
+                                                                   else ""),
+            incident_id=incident, mode=mode)
+        if form:
+            return HTMLResponse(_public_page("Responder", f"<p>{_h(result)}</p><p>Claude app → "
+                                             f"Code → Remote Control → "
+                                             f"<b>{_h(soc.responder.session_name)}</b></p>"))
+        return Response(json.dumps({"result": result}), media_type="application/json")
+
+    # ---------------------------------------------------------- repositories
+    @app.get("/api/v1/repos", dependencies=[Depends(ui_auth)])
+    def api_repos() -> list[dict]:
+        return soc.remediator.catalog.inventory()
+
+    @app.get("/api/v1/repos/allowed", dependencies=[Depends(ingest_auth)])
+    def api_repos_allowed() -> list[str]:
+        """owner/name of configured + approved repositories — e.g. Renovate's repo list."""
+        out = []
+        for r in soc.remediator.catalog.all():
+            with contextlib.suppress(ValueError):
+                out.append(GitHub.owner_repo(r.url))
+        return sorted(set(out))
+
+    @app.post("/api/v1/repos/{name}/{decision}", dependencies=[Depends(write_auth)])
+    def api_repo_decide(name: str, decision: str) -> dict:
+        if decision not in ("approved", "ignored", "pending"):
+            raise HTTPException(400, "decision must be approved, ignored or pending")
+        soc.remediator.catalog.decide(name, decision)
+        return {"name": name, "state": decision}
+
+    # ------------------------------------------------- signed public links
+    @app.get("/api/v1/public/repo", response_class=HTMLResponse)
+    def public_repo_page(name: str, sig: str) -> HTMLResponse:
+        if not links.verify(cfg, "repo", name, sig):
+            raise HTTPException(403, "invalid or expired link")
+        info = soc.remediator.catalog.info(name)
+        state = info.get("state", "unknown") if info else "not found"
+        body = (f"<p><b>{_h(name)}</b> — {_h((info or {}).get('description', ''))}</p>"
+                f"<p>{_h((info or {}).get('url', ''))}<br>current state: <b>{_h(state)}</b></p>"
+                "<p>Approve lets aisoc open fix PRs and run Renovate on it. Ignore hides it "
+                "for good (you can change it later in the aisoc UI).</p>"
+                f"<form method=post><input type=hidden name=sig value=\"{_h(sig)}\">"
+                f"<input type=hidden name=name value=\"{_h(name)}\">"
+                "<button name=decision value=approved>Approve</button> "
+                "<button name=decision value=ignored class=secondary>Ignore</button></form>")
+        return HTMLResponse(_public_page(f"New repository: {name}", body))
+
+    @app.post("/api/v1/public/repo", response_class=HTMLResponse)
+    def public_repo_decide(name: str = Form(...), sig: str = Form(...),
+                           decision: str = Form(...)) -> HTMLResponse:
+        if not links.verify(cfg, "repo", name, sig):
+            raise HTTPException(403, "invalid or expired link")
+        if decision not in ("approved", "ignored"):
+            raise HTTPException(400, "decision must be approved or ignored")
+        soc.remediator.catalog.decide(name, decision, by="e-mail link")
+        return HTMLResponse(_public_page(f"{name}: {decision}", "<p>Saved.</p>"))
 
     @app.post("/api/v1/responder/stop", dependencies=[Depends(write_auth)])
     def responder_stop() -> dict:
@@ -334,6 +431,18 @@ def create_app(soc: AISOC) -> FastAPI:
                              .limit(200)).all()
         return TEMPLATES.TemplateResponse(request, "remediations.html", {"rems": rems})
 
+    @app.get("/repos", response_class=HTMLResponse, dependencies=[Depends(ui_auth)])
+    def ui_repos(request: Request):
+        repos = sorted(soc.remediator.catalog.inventory(),
+                       key=lambda r: ({"pending": 0, "approved": 1, "configured": 2}
+                                      .get(r["state"], 3), r["name"]))
+        return TEMPLATES.TemplateResponse(request, "repos.html", {"repos": repos})
+
+    @app.post("/repos/{name}/{decision}", dependencies=[Depends(write_auth)])
+    def ui_repo_decide(name: str, decision: str):
+        api_repo_decide(name, decision)
+        return RedirectResponse("/repos", status_code=303)
+
     @app.post("/scanners/{name}/run", dependencies=[Depends(write_auth)])
     async def ui_run_scanner(name: str):
         await run_scanner(name)
@@ -348,3 +457,15 @@ def create_app(soc: AISOC) -> FastAPI:
         return RedirectResponse(f"/incidents/{incident}" if incident else "/", status_code=303)
 
     return app
+
+
+def _public_page(title: str, body: str) -> str:
+    return ("<!doctype html><html><head><meta charset=utf-8>"
+            "<meta name=viewport content='width=device-width,initial-scale=1'>"
+            f"<title>{_h(title)}</title><style>body{{font:16px/1.5 system-ui,sans-serif;"
+            "max-width:34rem;margin:2rem auto;padding:0 16px;color:#111;background:#fff}"
+            "button{font:600 16px system-ui;padding:.7rem 1.2rem;border:0;border-radius:8px;"
+            "background:#2563eb;color:#fff;margin:.3rem .3rem 0 0}button.secondary{"
+            "background:#e5e7eb;color:#111}@media(prefers-color-scheme:dark){body{"
+            "background:#111;color:#eee}button.secondary{background:#333;color:#eee}}</style>"
+            f"</head><body><h1 style='font-size:1.3rem'>{_h(title)}</h1>{body}</body></html>")

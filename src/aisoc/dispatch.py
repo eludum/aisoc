@@ -14,6 +14,7 @@ from datetime import timedelta
 
 from sqlalchemy import select
 
+from . import links as links_mod
 from .config import Settings
 from .db import Database
 from .models import Incident, utcnow
@@ -58,19 +59,54 @@ def format_incident(settings: Settings, inc: Incident, *, kind: str,
               "resolved": "RESOLVED ", "update": f"+{len(firing)} NEW "}[kind]
     title = f"[{inc.criticality}] {prefix}{settings.cluster_name}: {inc.title}"
     url = incident_url(settings, inc.id)
+    links = incident_links(settings, inc, firing or inc.alerts)
     actions = []
-    if url and kind != "resolved":
-        actions.append({"action": "view", "label": "Open", "url": url})
-    r = settings.responder
-    if (r.enabled and r.public_launch_url and r.launch_token and kind != "resolved"
-            and inc.category == "security" and inc.criticality == "P1"):
+    click = url or links_mod.dashboard_url(settings)
+    if click and kind != "resolved":
+        actions.append({"action": "view", "label": "Open", "url": click})
+    if kind != "resolved" and can_launch(settings, inc):
+        base = links_mod.public_base(settings)
+        token = settings.responder.launch_token
         actions.append({"action": "http", "label": "Launch responder", "method": "POST",
-                        "url": f"{r.public_launch_url.rstrip('/')}/api/v1/responder/launch"
-                               f"?token={r.launch_token}&incident={inc.id}", "clear": True})
+                        "url": f"{base}/api/v1/responder/launch?token={token}"
+                               f"&incident={inc.id}&mode=ask", "clear": True})
+        links.append(("Launch responder (asks before acting)",
+                      links_mod.launch_url(settings, inc.id, "ask")))
+        if settings.responder.allow_auto:
+            actions.append({"action": "http", "label": "Fix it (auto)", "method": "POST",
+                            "url": f"{base}/api/v1/responder/launch?token={token}"
+                                   f"&incident={inc.id}&mode=auto", "clear": True})
+            links.append(("Fix it automatically (Claude, no prompts)",
+                          links_mod.launch_url(settings, inc.id, "auto")))
     return Message(title=title, body="\n".join(lines),
                    priority=1 if kind == "resolved" else 3,
                    tags=["white_check_mark"] if kind == "resolved" else TAGS.get(inc.criticality, []),
-                   click=url, actions=actions, incident_id=inc.id)
+                   click=click, actions=actions, incident_id=inc.id, links=links)
+
+
+def can_launch(settings: Settings, inc: Incident) -> bool:
+    r = settings.responder
+    return bool(r.enabled and r.public_launch_url and r.launch_token
+                and inc.criticality in r.launch_criticalities
+                and (inc.category == "security" or not r.launch_security_only))
+
+
+def incident_links(settings: Settings, inc: Incident, alerts: list) -> list[tuple[str, str]]:
+    links: list[tuple[str, str]] = [("Open in aisoc", incident_url(settings, inc.id))]
+    seen: set[str] = set()
+    logs_added = False
+    for a in alerts[:8]:
+        for label, u in links_mod.annotation_links(a.annotations or {}):
+            if u not in seen:
+                seen.add(u)
+                links.append((f"{label}: {a.name}", u))
+        if not logs_added:
+            lu = links_mod.logs_url(settings, a.labels or {})
+            if lu:
+                links.append(("Logs in Grafana (last hour)", lu))
+                logs_added = True
+    links.append(("aisoc dashboard", links_mod.dashboard_url(settings)))
+    return [(lbl, u) for lbl, u in links if u]
 
 
 def _dur(inc: Incident) -> str:

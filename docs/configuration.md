@@ -70,7 +70,7 @@ findings are pushed once when first seen; all findings appear in the weekly dige
 
 ## `notify`
 
-`public_url` (links), `ntfy: {url, topic, token}`, `email: {host, port, starttls,
+`public_url` (aisoc UI base for links), `grafana_url` + `dashboard_uid` + `loki_datasource_uid` (dashboard and per-alert log links), `link_secret` (HMAC key for signed one-click links such as repository approval), `ntfy: {url, topic, token}`, `email: {host, port, starttls,
 username, password, sender, recipients, daily_limit}`. `daily_limit` (default 60) caps
 e-mails per rolling 24 h; the weekly digest bypasses it.
 
@@ -91,7 +91,7 @@ e-mails per rolling 24 h; the weekly digest bypasses it.
 | `dry_run` | true | Prepare the patch, store it in the job log, do not push. |
 | `github_token` | | Fine-grained PAT or GitHub App token with *Contents* and *Pull requests* write. Scope it to the listed repos, or to *All repositories* when using `discover`. |
 | `repos` | `[]` | `{name, url, description, default_branch}`. The description is what the analyzer reads to pick a repository — make it specific. |
-| `discover` | off | `{owner, active_days: 180, include_forks: false, include_archived: false, exclude: [], refresh_minutes: 60}` — also add every repository of `owner` (user or org) the token can see, pushed within `active_days` (0 = all). New repositories show up without a config change; entries in `repos` win, so keep hand-written descriptions there. Discovered repos use their GitHub description. |
+| `discover` | off | `{owner, active_days: 180, include_forks: false, include_archived: false, exclude: [], refresh_minutes: 60, require_approval: true, remind_hours: 24, push_after_hours: 72}` — also add every repository of `owner` (user or org) the token can see, pushed within `active_days` (0 = all). New repositories show up without a config change; entries in `repos` win, so keep hand-written descriptions there. Discovered repos use their GitHub description. With `require_approval` (default) a new repository is only used after you approve it from the e-mail link (needs `notify.link_secret` and `responder.public_launch_url`), the push, or the *Repos* page; you are reminded every `remind_hours`, on the phone after `push_after_hours`. |
 | `interval_seconds` | 300 | Pause between jobs. |
 | `max_attempts` | 2 | |
 | `branch_prefix` | `aisoc/` | |

@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from sqlalchemy import select
 
-from . import metrics
+from . import links, metrics
 from .analyze import Analyzer
 from .analyze.llm import LLM
 from .config import Settings
@@ -156,11 +156,72 @@ class AISOC:
                 route = self.policy.route(self.policy.finding_criticality(f.severity))
                 msg = Message(title=f"[finding] {self.settings.cluster_name}: {f.title}",
                               body=f"{f.description}\n\n{f.remediation_hint}".strip(),
-                              priority=route.push_priority, tags=["mag"], finding_id=f.id)
+                              priority=route.push_priority, tags=["mag"], finding_id=f.id,
+                              links=self.finding_links(f))
+                msg.click = next((u for _, u in msg.links), "")
                 if route.push:
                     self.notifier.push(msg)
                 if route.email:
                     self.notifier.mail(msg)
+
+    def finding_links(self, f: Finding) -> list[tuple[str, str]]:
+        ev = f.evidence or {}
+        out = [("Open in aisoc", links.ui_url(self.settings, f"/findings/{f.id}")),
+               ("Fix PR", f.pr_url)]
+        for key in ("html_url", "url", "advisory_url", "primary_url"):
+            v = str(ev.get(key) or "")
+            if v.startswith(("http://", "https://")):
+                out.append(("Details", v))
+                break
+        repo = next((r for r in self.remediator.catalog.all() if r.name == f.target_repo), None)
+        if repo:
+            out.append((f"Repository {repo.name}", repo.url))
+        out.append(("aisoc dashboard", links.dashboard_url(self.settings)))
+        return [(lbl, u) for lbl, u in out if u]
+
+    # ----------------------------------------------------------- repositories
+    def repo_tick(self) -> None:
+        """Ask for a decision on newly discovered repositories, and keep asking."""
+        d = self.settings.remediation.discover
+        if not (d.owner and d.require_approval):
+            return
+        pending = self.remediator.catalog.pending()
+        if not pending:
+            return
+        now = utcnow()
+        due, oldest = [], now
+        for r in pending:
+            since = self.db.get_kv_time(f"repo:pending_since:{r.name}")
+            if since is None:
+                since = now
+                self.db.set_kv_time(f"repo:pending_since:{r.name}", now)
+            oldest = min(oldest, since)
+            last = self.db.get_kv_time(f"repo:reminded:{r.name}")
+            if last is None or now - last >= timedelta(hours=d.remind_hours):
+                due.append(r)
+        if not due:
+            return
+        reminder = any(self.db.get_kv_time(f"repo:reminded:{r.name}") for r in due)
+        lines = [("Still waiting for your decision — " if reminder else "")
+                 + "aisoc found repositories it is not allowed to work on yet. Approve to let "
+                 "it open fix PRs and run Renovate there; ignore to stop being asked.", ""]
+        msg_links: list[tuple[str, str]] = []
+        for r in pending:
+            lines.append(f"• {r.name}: {r.description or '(no description)'}\n  {r.url}")
+            msg_links.append((f"Review {r.name}", links.repo_review_url(self.settings, r.name)))
+        msg_links.append(("All repositories in aisoc", links.ui_url(self.settings, "/repos")))
+        msg = Message(title=f"[aisoc] {len(pending)} new repositor"
+                            f"{'y' if len(pending) == 1 else 'ies'} waiting for approval",
+                      body="\n".join(lines), priority=3, tags=["package"],
+                      links=[(lbl, u) for lbl, u in msg_links if u])
+        msg.click = next((u for _, u in msg.links), "")
+        msg.actions = [{"action": "view", "label": lbl[:40], "url": u}
+                       for lbl, u in msg.links[:3]]
+        self.notifier.mail(msg)
+        if now - oldest >= timedelta(hours=d.push_after_hours):
+            self.notifier.push(msg)
+        for r in due:
+            self.db.set_kv_time(f"repo:reminded:{r.name}", now)
 
     def enabled_scanners(self) -> list[str]:
         return [n for n, c in self.settings.scanners.items() if c.enabled and n in SCANNERS]
@@ -223,6 +284,8 @@ class AISOC:
             msg.priority = 2
             if route.push:
                 self.notifier.push(msg)
+            if route.email:
+                self.notifier.mail(msg)
 
     def _escalate_suspected_attack(self, iid: int) -> None:
         with self.db.session() as s:
@@ -247,12 +310,20 @@ class AISOC:
             rem = self.remediator.run(job)
             metrics.REMEDIATIONS.labels(rem.status).inc()
             if rem.status == "pr_opened":
-                self.notifier.push(Message(
+                msg = Message(
                     title=f"[fix] PR ready: {rem.summary[:80] or rem.repo}",
-                    body=f"aisoc opened {rem.pr_url} for {rem.subject_type} "
-                         f"#{rem.subject_id}. Review and merge to apply.",
+                    body=f"aisoc opened a pull request for {rem.subject_type} "
+                         f"#{rem.subject_id} in {rem.repo}:\n{rem.pr_url}\n\n"
+                         f"{rem.summary}\n\nReview and merge to apply; close it to reject.",
                     priority=2, tags=["wrench"], click=rem.pr_url,
-                    actions=[{"action": "view", "label": "Review PR", "url": rem.pr_url}]))
+                    actions=[{"action": "view", "label": "Review PR", "url": rem.pr_url}],
+                    links=[(lbl, u) for lbl, u in (
+                        ("Review the PR", rem.pr_url),
+                        ("Open in aisoc", links.ui_url(
+                            self.settings, f"/{rem.subject_type}s/{rem.subject_id}")),
+                        ("aisoc dashboard", links.dashboard_url(self.settings))) if u])
+                self.notifier.push(msg)
+                self.notifier.mail(msg)
 
     def heartbeat_tick(self) -> None:
         hb = self.settings.heartbeat
@@ -306,6 +377,7 @@ class AISOC:
             (max(30, self.settings.heartbeat.ping_interval_seconds), self.heartbeat_tick,
              "heartbeat"),
             (300, self.digest_tick, "digest"),
+            (600, self.repo_tick, "repos"),
         ]
         for secs, fn, name in loops:
             self._tasks.append(asyncio.create_task(self._every(secs, fn, name), name=name))
