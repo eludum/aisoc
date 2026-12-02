@@ -236,3 +236,17 @@ def test_falco_fingerprint_ignores_volatile_fields():
     b = dict(base, output_fields=dict(base["output_fields"], **{"k8s.pod.name": "p-2",
                                                                "fd.name": "1.2.3.4:6"}))
     assert from_falco(a)[0].fingerprint == from_falco(b)[0].fingerprint
+
+
+def test_p1_security_push_has_launch_button():
+    from aisoc.dispatch import format_incident
+
+    soc = AISOC(settings(responder={"enabled": True, "launch_token": "lt",
+                                    "public_launch_url": "https://x.example"}))
+    soc.ingest([__import__("aisoc.ingest", fromlist=["RawAlert"]).RawAlert(
+        source="falco", name="Reverse shell", status="firing", severity="critical",
+        labels={"namespace": "a"}, category="security")])
+    with soc.db.session() as s:
+        inc = s.query(Incident).one()
+        msg = format_incident(soc.settings, inc, kind="new")
+    assert any(a["label"] == "Launch responder" and "token=lt" in a["url"] for a in msg.actions)

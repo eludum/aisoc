@@ -22,6 +22,8 @@ saying the session is coming up.
 ## Driving it
 
 * **Phone:** Claude app → Code → Remote Control → `<cluster>-responder`.
+  With `responder.public_launch_url` set, P1 security pushes carry a **Launch responder**
+  button that starts it in one tap (expose only `/api/v1/responder/launch` publicly).
 * **Terminal:** `kubectl -n aisoc exec -it deploy/aisoc-responder -- responder attach`.
 
 Read-only `kubectl get/describe/logs/top` runs without asking; **every other command asks

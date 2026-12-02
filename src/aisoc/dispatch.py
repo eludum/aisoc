@@ -61,6 +61,12 @@ def format_incident(settings: Settings, inc: Incident, *, kind: str,
     actions = []
     if url and kind != "resolved":
         actions.append({"action": "view", "label": "Open", "url": url})
+    r = settings.responder
+    if (r.enabled and r.public_launch_url and r.launch_token and kind != "resolved"
+            and inc.category == "security" and inc.criticality == "P1"):
+        actions.append({"action": "http", "label": "Launch responder", "method": "POST",
+                        "url": f"{r.public_launch_url.rstrip('/')}/api/v1/responder/launch"
+                               f"?token={r.launch_token}&incident={inc.id}", "clear": True})
     return Message(title=title, body="\n".join(lines),
                    priority=1 if kind == "resolved" else 3,
                    tags=["white_check_mark"] if kind == "resolved" else TAGS.get(inc.criticality, []),

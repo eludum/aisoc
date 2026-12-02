@@ -239,6 +239,10 @@ class ResponderConfig(BaseModel):
     max_runtime_minutes: int = 240
     # Shared secret for the one-tap "launch responder" button in push notifications.
     launch_token: str = ""
+    # Base URL under which the phone can reach `POST /api/v1/responder/launch` (expose only
+    # that path publicly). With it + launch_token, P1 security pushes carry a
+    # "Launch responder" button.
+    public_launch_url: str = ""
 
 
 class DigestConfig(BaseModel):
