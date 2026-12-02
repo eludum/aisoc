@@ -89,8 +89,9 @@ e-mails per rolling 24 h; the weekly digest bypasses it.
 |---|---|---|
 | `enabled` | false | Needs `llm.provider: claude-cli` (the worker runs the `claude` binary). |
 | `dry_run` | true | Prepare the patch, store it in the job log, do not push. |
-| `github_token` | | Fine-grained PAT or GitHub App token with *Contents* and *Pull requests* write on the listed repos only. |
+| `github_token` | | Fine-grained PAT or GitHub App token with *Contents* and *Pull requests* write. Scope it to the listed repos, or to *All repositories* when using `discover`. |
 | `repos` | `[]` | `{name, url, description, default_branch}`. The description is what the analyzer reads to pick a repository — make it specific. |
+| `discover` | off | `{owner, active_days: 180, include_forks: false, include_archived: false, exclude: [], refresh_minutes: 60}` — also add every repository of `owner` (user or org) the token can see, pushed within `active_days` (0 = all). New repositories show up without a config change; entries in `repos` win, so keep hand-written descriptions there. Discovered repos use their GitHub description. |
 | `interval_seconds` | 300 | Pause between jobs. |
 | `max_attempts` | 2 | |
 | `branch_prefix` | `aisoc/` | |

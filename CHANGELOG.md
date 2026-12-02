@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3 — 2026-12-02
+
+* `remediation.discover`: add every active repository of a GitHub owner automatically,
+  next to the explicit `repos` list — new repositories need no config change.
+* github scanner: follows pagination; raises a finding two weeks before a fine-grained
+  token expires.
+
 ## 0.1.2 — 2026-12-02
 
 * **Grafana dashboard** shipped with the chart (`grafanaDashboard.enabled`): open incidents,

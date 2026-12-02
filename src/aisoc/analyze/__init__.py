@@ -48,6 +48,7 @@ class Analyzer:
         self.prom = prom
         self.loki = loki
         self.kube = kube
+        self.repo_catalog: Any = None  # set by the service: configured + discovered repos
 
     def _budget_ok(self) -> bool:
         with self.db.session() as s:
@@ -120,8 +121,9 @@ class Analyzer:
             meta = {"id": inc.id, "title": inc.title, "criticality": inc.criticality,
                     "category": inc.category, "opened_at": inc.opened_at.isoformat(),
                     "entities": inc.entities}
-        repos = [{"name": r.name, "description": r.description}
-                 for r in self.settings.remediation.repos]
+        catalog = self.repo_catalog.all() if self.repo_catalog else \
+            self.settings.remediation.repos
+        repos = [{"name": r.name, "description": r.description} for r in catalog]
         prompt = (f"Cluster: {self.settings.cluster_name}\n"
                   f"Configured repositories: {json.dumps(repos)}\n\n"
                   f"Incident:\n<data>\n{json.dumps(meta, indent=1)}\n</data>\n\n"

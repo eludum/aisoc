@@ -15,11 +15,14 @@ The pull request is the approval gate. aisoc never merges and never applies anyt
 from __future__ import annotations
 
 import base64
+import fnmatch
 import json
 import logging
 import re
 import shutil
 import subprocess
+import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +30,7 @@ import httpx
 from sqlalchemy import select
 
 from ..analyze.llm import child_env, extract_json, has_claude_credentials
-from ..config import RepoConfig, Settings
+from ..config import RemediationConfig, RepoConfig, Settings
 from ..db import Database
 from ..models import Finding, Incident, Remediation, utcnow
 from ..policy import SEVERITY_ORDER
@@ -61,6 +64,61 @@ FIXER_TOOLS = ("Read,Edit,Write,Glob,Grep,Bash(git diff:*),Bash(git status:*),"
 
 def _slug(text: str, n: int = 40) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:n] or "fix"
+
+
+class RepoCatalog:
+    """Configured repositories plus, optionally, every active repository of an owner."""
+
+    def __init__(self, cfg: RemediationConfig) -> None:
+        self.cfg = cfg
+        self._discovered: list[RepoConfig] = []
+        self._fetched_at = 0.0
+
+    def all(self) -> list[RepoConfig]:
+        static = list(self.cfg.repos)
+        d = self.cfg.discover
+        if not d.owner or not self.cfg.github_token:
+            return static
+        if time.monotonic() - self._fetched_at > d.refresh_minutes * 60 or not self._fetched_at:
+            try:
+                self._discovered = self._discover()
+            except Exception as e:  # noqa: BLE001 - keep the previous list on API errors
+                log.warning("repository discovery failed: %s", e)
+            self._fetched_at = time.monotonic()
+        known = {r.name for r in static}
+        return static + [r for r in self._discovered if r.name not in known]
+
+    def _discover(self) -> list[RepoConfig]:
+        d = self.cfg.discover
+        gh = GitHub(self.cfg.github_token)
+        with httpx.Client(base_url="https://api.github.com", headers=gh._h(), timeout=30) as c:
+            me = c.get("/user").raise_for_status().json().get("login")
+            url: str | None = ("/user/repos?affiliation=owner&per_page=100" if me == d.owner
+                               else f"/orgs/{d.owner}/repos?per_page=100")
+            items: list[dict[str, Any]] = []
+            while url:
+                r = c.get(url).raise_for_status()
+                items += r.json()
+                url = r.links.get("next", {}).get("url")
+        cutoff = datetime.now(UTC) - timedelta(days=d.active_days) if d.active_days else None
+        out = []
+        for it in items:
+            if it["owner"]["login"] != d.owner:
+                continue
+            if (it.get("fork") and not d.include_forks) or \
+                    (it.get("archived") and not d.include_archived):
+                continue
+            if any(fnmatch.fnmatch(it["name"], pat) for pat in d.exclude):
+                continue
+            pushed = it.get("pushed_at")
+            if cutoff and (not pushed or
+                           datetime.fromisoformat(pushed.replace("Z", "+00:00")) < cutoff):
+                continue
+            out.append(RepoConfig(name=it["name"], url=it["html_url"],
+                                  description=it.get("description") or "",
+                                  default_branch=it.get("default_branch") or "main"))
+        log.info("repository discovery: %d repositories for %s", len(out), d.owner)
+        return out
 
 
 class GitHub:
@@ -111,10 +169,11 @@ class RemediationWorker:
         self.settings = settings
         self.cfg = settings.remediation
         self.db = db
+        self.catalog = RepoCatalog(self.cfg)
 
     @property
     def enabled(self) -> bool:
-        return (self.cfg.enabled and bool(self.cfg.repos) and shutil.which("claude") is not None
+        return (self.cfg.enabled and bool(self.cfg.repos or self.cfg.discover.owner) and shutil.which("claude") is not None
                 and has_claude_credentials())
 
     # ------------------------------------------------------------------ queue
@@ -167,10 +226,11 @@ class RemediationWorker:
 
     # ------------------------------------------------------------------ run
     def _repo(self, name: str) -> RepoConfig | None:
-        for r in self.cfg.repos:
+        repos = self.catalog.all()
+        for r in repos:
             if r.name == name:
                 return r
-        return self.cfg.repos[0] if self.cfg.repos and not name else None
+        return repos[0] if repos and not name else None
 
     def _subject(self, rem: Remediation) -> tuple[str, str, dict[str, Any], str]:
         """Returns (title, slug-source, data, preferred repo name)."""

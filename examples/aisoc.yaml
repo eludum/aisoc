@@ -42,6 +42,8 @@ remediation:
     - name: api
       url: https://github.com/example/api
       description: The API service (Python/FastAPI), Dockerfile and CI
+  # Also pick up every other active repository of the owner (token: "All repositories").
+  discover: {owner: example, active_days: 180, exclude: ["*-archive"]}
 
 sources:
   kubernetes: {enabled: true}

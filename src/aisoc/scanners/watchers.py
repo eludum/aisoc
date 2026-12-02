@@ -222,6 +222,25 @@ class GitHubScanner(Scanner):
     description = "Dependabot/secret-scanning alerts and settings across your repositories."
     default_interval_minutes = 720
 
+    @staticmethod
+    def _token_expiry(headers: httpx.Headers, res: ScanResult) -> None:
+        """Fine-grained tokens report their expiry; warn two weeks ahead."""
+        raw = headers.get("github-authentication-token-expiration")
+        if not raw:
+            return
+        try:
+            when = datetime.strptime(raw.replace(" UTC", " +0000"), "%Y-%m-%d %H:%M:%S %z")
+        except ValueError:
+            return
+        days = (when - datetime.now(UTC)).days
+        if days <= 14:
+            res.findings.append(FindingData(
+                key="github:token-expiry", title=f"GitHub token expires in {max(days, 0)} days",
+                severity="high" if days <= 3 else "medium", category="config",
+                resource="github token", evidence={"expires": raw},
+                remediation_hint="Regenerate the fine-grained token (same settings) and "
+                                 "update the secret aisoc reads GITHUB_TOKEN from."))
+
     def scan(self, ctx: ScanContext) -> ScanResult:
         res = ScanResult()
         token, owner = ctx.options.get("token", ""), ctx.options.get("owner", "")
@@ -233,10 +252,17 @@ class GitHubScanner(Scanner):
         with httpx.Client(base_url="https://api.github.com", headers=h, timeout=30) as gh:
             repos = ctx.options.get("repos")
             if not repos:
-                me = gh.get("/user").json().get("login")
-                path = "/user/repos?affiliation=owner&per_page=100" if me == owner \
-                    else f"/orgs/{owner}/repos?per_page=100"
-                repos = [r for r in gh.get(path).json()
+                me_resp = gh.get("/user")
+                me = me_resp.json().get("login")
+                self._token_expiry(me_resp.headers, res)
+                path: str | None = ("/user/repos?affiliation=owner&per_page=100" if me == owner
+                                    else f"/orgs/{owner}/repos?per_page=100")
+                listed: list[dict] = []
+                while path:
+                    page = gh.get(path)
+                    listed += page.json()
+                    path = page.links.get("next", {}).get("url")
+                repos = [r for r in listed
                          if (ctx.options.get("include_archived") or not r.get("archived"))
                          and r["owner"]["login"] == owner]
             else:

@@ -164,11 +164,27 @@ class RepoConfig(BaseModel):
     default_branch: str = "main"
 
 
+class RepoDiscoveryConfig(BaseModel):
+    """Add every repository of a GitHub user/org automatically, next to ``repos``.
+
+    Explicit ``repos`` entries win (keep hand-written descriptions there); new repositories
+    appear without a config change as long as the token can see them.
+    """
+
+    owner: str = ""  # empty: discovery off
+    active_days: int = 180  # only repos pushed within this many days; 0 = all
+    include_forks: bool = False
+    include_archived: bool = False
+    exclude: list[str] = Field(default_factory=list)  # fnmatch patterns on the repo name
+    refresh_minutes: int = 60
+
+
 class RemediationConfig(BaseModel):
     enabled: bool = False
     dry_run: bool = True  # true: build the patch, do not push or open a PR
     github_token: str = ""
     repos: list[RepoConfig] = Field(default_factory=list)
+    discover: RepoDiscoveryConfig = Field(default_factory=RepoDiscoveryConfig)
     # One remediation at a time by design; this is the pause between two runs.
     interval_seconds: int = 300
     max_attempts: int = 2

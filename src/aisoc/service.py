@@ -59,6 +59,7 @@ class AISOC:
         self.llm = LLM(settings.llm)
         self.analyzer = Analyzer(settings, self.db, self.llm, self.prom, self.loki, self.kube)
         self.remediator = RemediationWorker(settings, self.db)
+        self.analyzer.repo_catalog = self.remediator.catalog
         self.responder = Responder(settings, self.kube, self.notifier)
         self._tasks: list[asyncio.Task] = []
         self._stop = asyncio.Event()
