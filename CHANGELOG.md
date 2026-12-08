@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.8 — 2026-12-08
+
+* Scanner events (drift, …) join Falco/CrowdSec: no "RESOLVED" push/e-mail when their
+  incident expires on the quiet grace.
+
 ## 0.1.7 — 2026-12-08
 
 * Incidents made only of point-in-time events (Falco, CrowdSec) no longer send a

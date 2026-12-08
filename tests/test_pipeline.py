@@ -321,3 +321,26 @@ def test_point_in_time_incident_resolves_silently():
             a.status = "resolved"
     d.tick(resolved_ids=[iid])
     assert len(fake.pushed) == 1 and len(fake.mailed) == 1  # no RESOLVED page
+
+
+def test_scanner_event_incident_resolves_silently():
+    from aisoc.ingest import RawAlert
+
+    soc = AISOC(settings())
+    fake = FakeNotifier()
+    d = Dispatcher(soc.settings, soc.db, soc.policy, fake)
+    soc.ingest([RawAlert(source="scanner:k8s-drift", name="ClusterDrift namespace added",
+                         status="firing", severity="high", labels={"object": "/x"},
+                         category="security")])
+    with soc.db.session() as s:
+        inc = s.query(Incident).one()
+        inc.opened_at = utcnow() - timedelta(minutes=1)
+        iid = inc.id
+    d.tick()
+    sent = (len(fake.pushed), len(fake.mailed))
+    assert sent[1] == 1
+    with soc.db.session() as s:
+        inc = s.get(Incident, iid)
+        inc.status, inc.resolved_at = "resolved", utcnow()
+    d.tick(resolved_ids=[iid])
+    assert (len(fake.pushed), len(fake.mailed)) == sent
