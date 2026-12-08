@@ -4,7 +4,9 @@
   lands in one message instead of five.
 * Escalation (criticality got more urgent): announced immediately.
 * Unacknowledged and still open: repeated every `repeat_minutes` for that criticality.
-* Resolved: announced if the route says `notify_resolved`.
+* Resolved: announced if the route says `notify_resolved`, except for incidents made only
+  of point-in-time events (Falco, CrowdSec): those "resolve" when the quiet grace runs out,
+  which is no news, and announcing it doubled every security page.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from sqlalchemy import select
 
 from . import links as links_mod
 from .config import Settings
+from .correlate import POINT_IN_TIME_SOURCES
 from .db import Database
 from .models import Incident, utcnow
 from .notify import Message, Notifier
@@ -109,6 +112,10 @@ def incident_links(settings: Settings, inc: Incident, alerts: list) -> list[tupl
     return [(lbl, u) for lbl, u in links if u]
 
 
+def _point_in_time_only(inc: Incident) -> bool:
+    return bool(inc.alerts) and all(a.source in POINT_IN_TIME_SOURCES for a in inc.alerts)
+
+
 def _dur(inc: Incident) -> str:
     end = inc.resolved_at or utcnow()
     mins = int((end - inc.opened_at).total_seconds() // 60)
@@ -173,5 +180,5 @@ class Dispatcher:
                 if inc is None or inc.notified_criticality is None:
                     continue
                 route = self.policy.route(inc.criticality)
-                if route.notify_resolved:
+                if route.notify_resolved and not _point_in_time_only(inc):
                     self._send(inc, "resolved")

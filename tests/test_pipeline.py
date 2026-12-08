@@ -299,3 +299,25 @@ def test_incident_links_auto_fix_and_public_pages(monkeypatch):
         assert soc.db.get_kv("repo:state:api") == "approved"
         assert c.get("/api/v1/repos/allowed").status_code == 401
         assert c.get("/api/v1/repos/allowed?token=t").json() == []
+
+
+def test_point_in_time_incident_resolves_silently():
+    soc = AISOC(settings())
+    fake = FakeNotifier()
+    d = Dispatcher(soc.settings, soc.db, soc.policy, fake)
+    soc.ingest(from_falco({"rule": "Drop and execute", "priority": "Critical", "output": "o",
+                           "output_fields": {"k8s.ns.name": "a"}}))
+    with soc.db.session() as s:
+        inc = s.query(Incident).one()
+        inc.opened_at = utcnow() - timedelta(minutes=1)
+        iid = inc.id
+    d.tick()
+    assert len(fake.pushed) == 1 and len(fake.mailed) == 1  # P1: push + mail
+    with soc.db.session() as s:
+        inc = s.get(Incident, iid)
+        inc.status = "resolved"
+        inc.resolved_at = utcnow()
+        for a in inc.alerts:
+            a.status = "resolved"
+    d.tick(resolved_ids=[iid])
+    assert len(fake.pushed) == 1 and len(fake.mailed) == 1  # no RESOLVED page

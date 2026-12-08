@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.7 — 2026-12-08
+
+* Incidents made only of point-in-time events (Falco, CrowdSec) no longer send a
+  "RESOLVED" push/e-mail: they close when the quiet grace runs out, which is not news, and
+  the extra message doubled every security page.
+
 ## 0.1.6 — 2026-12-02
 
 * The fix worker waits for `remediation.github_token` (unless `dry_run`) instead of failing

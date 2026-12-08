@@ -2,8 +2,8 @@ apiVersion: v2
 name: aisoc
 description: Self-hosted AI security operations center — incident grouping, scanning, phone push by criticality, AI analysis and fix PRs, break-glass responder.
 type: application
-version: 0.1.6
-appVersion: "0.1.6"
+version: 0.1.7
+appVersion: "0.1.7"
 home: https://github.com/eludum/aisoc
 sources: [https://github.com/eludum/aisoc]
 keywords: [security, soc, siem, alertmanager, incident, ai]
