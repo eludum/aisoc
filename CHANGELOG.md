@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.17 — 2026-12-18
+
+* An accepted finding opens again when its severity gets worse. Before, accepting a "high"
+  for an image also hid later critical CVEs in that image.
+* trivy-operator scanner: hardening findings of Deployments no longer carry the ReplicaSet
+  hash, so an accepted finding survives the next rollout, and reports of old ReplicaSets
+  are skipped.
+* Azure scanner: no "missing health probes" for the main container of an app with ingress;
+  Azure adds default probes there.
+* Chart: the sentinel pod sets a pod-level security context.
+
 ## 0.1.16 — 2026-12-18
 
 * GitHub scanner: a read-only token no longer reports secret scanning as disabled when it

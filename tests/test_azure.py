@@ -13,7 +13,8 @@ APP = {
             "name": "api", "image": "ghcr.io/acme/api:latest",
             "env": [{"name": "DB_PASSWORD", "value": "hunter2"},
                     {"name": "API_KEY", "secretRef": "api-key"},
-                    {"name": "LOG_LEVEL", "value": "info"}]}]}},
+                    {"name": "LOG_LEVEL", "value": "info"}]},
+            {"name": "sidecar", "image": "ghcr.io/acme/proxy:1"}]}},
 }
 
 
@@ -50,5 +51,7 @@ def test_azure_scanner_flags_config(monkeypatch):
     assert not any("API_KEY" in k or "LOG_LEVEL" in k for k in keys)
     assert "hunter2" not in repr([f.__dict__ for f in res.findings])  # never leak values
     assert keys["plain-secret:api:DB_PASSWORD"].target_repo == "api"
-    assert "latest:api" in keys and "no-probes:api" in keys
+    assert "latest:api" in keys
+    # Azure adds default probes to the main container of an app with ingress, not to sidecars.
+    assert "no-probes:api" not in keys and "no-probes:sidecar" in keys
     assert any(f.severity == "critical" and "pg1" in f.title for f in res.findings)

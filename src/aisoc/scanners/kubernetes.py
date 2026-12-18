@@ -354,12 +354,30 @@ class TrivyOperatorScanner(Scanner):
         # Config audits: one finding per workload listing its failed high/critical checks
         # (per-check findings would be hundreds of rows for a typical cluster).
         if opts.get("config_audit", True):
+            # Old ReplicaSets keep their report; only those that still own a pod count.
+            live = {(p["metadata"]["namespace"], ref["name"])
+                    for p in ctx.kube.list("/api/v1/pods")
+                    for ref in p["metadata"].get("ownerReferences") or []
+                    if ref.get("kind") == "ReplicaSet"}
+            seen: set[str] = set()
             for r in ctx.kube.list(f"{base}/configauditreports"):
                 failed = [c for c in r.get("report", {}).get("checks") or []
                           if not c.get("success") and c.get("severity") in ("CRITICAL", "HIGH")]
                 if not failed:
                     continue
-                res_name = f"{r['metadata']['namespace']}/{r['metadata']['name']}"
+                ns, name = r["metadata"]["namespace"], r["metadata"]["name"]
+                labels = r["metadata"].get("labels") or {}
+                if labels.get("trivy-operator.resource.kind") == "ReplicaSet":
+                    if (ns, labels.get("trivy-operator.resource.name")) not in live:
+                        continue
+                    # Without the pod hash: a finding (and its accepted status) must survive
+                    # the next rollout.
+                    name = "deployment-" + re.sub(r"-[a-z0-9]{8,10}$", "",
+                                                  name.removeprefix("replicaset-"))
+                res_name = f"{ns}/{name}"
+                if res_name in seen:   # old and new ReplicaSet during a rollout
+                    continue
+                seen.add(res_name)
                 worst = "critical" if any(c["severity"] == "CRITICAL" for c in failed) else "high"
                 # Hardening gaps are real but rarely urgent: cap at medium unless critical.
                 sev = "high" if worst == "critical" else "medium"

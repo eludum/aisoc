@@ -32,7 +32,7 @@ from .dispatch import Dispatcher, format_incident
 from .ingest import RawAlert
 from .models import Finding, Incident, utcnow
 from .notify import EmailChannel, Message, Notifier, NtfyChannel
-from .policy import CRIT_ORDER, Policy
+from .policy import CRIT_ORDER, SEVERITY_ORDER, Policy
 from .remediate import RemediationWorker
 from .responder import Responder
 from .scanners import ALL as SCANNERS
@@ -104,6 +104,12 @@ class AISOC:
                 elif f.status == "resolved":
                     f.status = "open"
                     f.resolved_at = None
+                    f.notified = 0
+                    new += 1
+                elif f.status == "accepted" and (SEVERITY_ORDER.get(fd.severity, 9)
+                                                 < SEVERITY_ORDER.get(f.severity, 9)):
+                    # The risk that was accepted is not this one: it got worse.
+                    f.status = "open"
                     f.notified = 0
                     new += 1
                 f.title, f.severity, f.category = fd.title[:300], fd.severity, fd.category

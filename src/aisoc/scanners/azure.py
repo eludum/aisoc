@@ -197,7 +197,10 @@ class AzureScanner(Scanner):
                     severity="medium", category="hardening", target_repo=target,
                     remediation_hint="Deploy immutable tags (commit SHA) so rollbacks and "
                                      "scans refer to exactly what runs.")
-            if kind == "app" and not c.get("probes") and c in (template.get("containers") or []):
+            # With ingress, Azure adds default TCP probes to the main (first) container itself.
+            main = template.get("containers") or []
+            if (kind == "app" and not c.get("probes") and c in main
+                    and not (ingress and c is main[0])):
                 add(f"no-probes:{cname}", title=f"{name} ({tname}): no health probes on {cname}",
                     severity="low", category="reliability", target_repo=target,
                     remediation_hint="Add liveness/readiness probes so broken revisions do "

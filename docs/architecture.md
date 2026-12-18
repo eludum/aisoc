@@ -12,7 +12,7 @@ reason about at 3 a.m.
 | Nature | something is happening *now* | something is wrong but *quiet* |
 | Examples | crash loop, endpoint down, shell in a container, new cluster-admin | CVE in a running image, privileged pod, DMARC `p=none`, cert expiring in 10 days |
 | Source | webhooks (Alertmanager, Falco, CrowdSec, generic) and scanner *alerts* | scanners (scheduled) and manual import |
-| Lifecycle | open → acknowledged → resolved (when all alerts resolve) | open → queued → pr_open → resolved (when a scan no longer sees it) / accepted |
+| Lifecycle | open → acknowledged → resolved (when all alerts resolve) | open → queued → pr_open → resolved (when a scan no longer sees it) / accepted (opens again when its severity gets worse) |
 | Notification | by criticality, immediately | critical findings push once; everything else goes to the weekly digest |
 
 Both can be analysed and both can be sent to the remediation worker.
