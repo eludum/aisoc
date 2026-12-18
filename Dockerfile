@@ -17,8 +17,8 @@ FROM python:${PYTHON_VERSION}-slim AS tools
 ARG TARGETARCH
 # Pinned, checksum-verified downloads. Bump deliberately.
 ARG CLAUDE_VERSION=2.1.334
-ARG KUBECTL_VERSION=v1.36.7
-ARG TRIVY_VERSION=0.76.2
+ARG KUBECTL_VERSION=v1.36.8
+ARG TRIVY_VERSION=0.77.0
 ARG HELM_VERSION=v4.3.3
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates jq \
     && rm -rf /var/lib/apt/lists/*

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.15 — 2026-12-18
+
+* Image: Trivy 0.77.0 (fixes CVE-2026-116591 in `klauspost/compress`) and kubectl 1.36.8.
+
 ## 0.1.14 — 2026-12-18
 
 * Fix worker: it can now look things up and test its own change before opening a PR. New
