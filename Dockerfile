@@ -19,6 +19,7 @@ ARG TARGETARCH
 ARG CLAUDE_VERSION=2.1.334
 ARG KUBECTL_VERSION=v1.36.7
 ARG TRIVY_VERSION=0.76.2
+ARG HELM_VERSION=v4.3.3
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates jq \
     && rm -rf /var/lib/apt/lists/*
 RUN set -eu; \
@@ -39,6 +40,12 @@ RUN set -eu; \
     curl -fsSL "$base/trivy_${TRIVY_VERSION}_checksums.txt" | grep " $f\$" > /trivy.sum; \
     cd / && sha256sum -c /trivy.sum; \
     tar -xzf "/$f" -C / trivy; chmod 0755 /trivy
+RUN set -eu; \
+    f="helm-${HELM_VERSION}-linux-${TARGETARCH}.tar.gz"; \
+    curl -fsSL -o "/$f" "https://get.helm.sh/$f"; \
+    curl -fsSL "https://get.helm.sh/$f.sha256sum" > /helm.sum; \
+    cd / && sha256sum -c /helm.sum; \
+    tar -xzf "/$f" -C / --strip-components=1 "linux-${TARGETARCH}/helm"; chmod 0755 /helm
 
 FROM python:${PYTHON_VERSION}-slim
 LABEL org.opencontainers.image.source="https://github.com/eludum/aisoc" \
@@ -53,6 +60,7 @@ RUN apt-get update \
 COPY --from=tools /claude /usr/local/bin/claude
 COPY --from=tools /kubectl /usr/local/bin/kubectl
 COPY --from=tools /trivy /usr/local/bin/trivy
+COPY --from=tools /helm /usr/local/bin/helm
 COPY --from=build /app/.venv /app/.venv
 COPY deploy/responder/responder.sh /usr/local/bin/responder
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 HOME=/home/aisoc \

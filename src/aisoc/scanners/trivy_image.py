@@ -82,7 +82,7 @@ class TrivyImageScanner(Scanner):
 
 
 def run_trivy(image: str, creds: dict, server: str, severities: list[str],
-              scanners: str = "vuln") -> tuple[dict, str]:
+              scanners: str = "vuln", insecure: bool = False) -> tuple[dict, str]:
     """Run trivy against one image. Returns (report, error)."""
     registry = image.split("/", 1)[0]
     env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", "/tmp"),
@@ -94,6 +94,9 @@ def run_trivy(image: str, creds: dict, server: str, severities: list[str],
            "--ignore-unfixed", "--severity", ",".join(severities), "--timeout", "10m"]
     if server:
         cmd += ["--server", server]
+    if insecure:
+        cmd.append("--insecure")
+        env["TRIVY_NON_SSL"] = "true"
     cmd.append(image)
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=900, env=env)

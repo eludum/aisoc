@@ -20,6 +20,26 @@ def _setup_logging(level: str) -> None:
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
+def _hide_environment() -> None:
+    """Make /proc/<pid>/environ unreadable for other processes of the same user.
+
+    The server's environment holds every secret; the fix worker's `claude` runs as the same
+    UID. PR_SET_DUMPABLE=0 hands the /proc entries to root.
+    """
+    if sys.platform != "linux":
+        return
+    import ctypes
+
+    if ctypes.CDLL(None, use_errno=True).prctl(4, 0, 0, 0, 0) != 0:
+        logging.getLogger(__name__).warning("could not protect the process environment")
+
+
+def cmd_checks(args: argparse.Namespace) -> int:
+    from .remediate.checks import main as checks_main
+
+    return checks_main()
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -28,6 +48,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
     settings = load_settings(args.config)
     _setup_logging(settings.log_level)
+    _hide_environment()
     app = create_app(AISOC(settings))
     uvicorn.run(app, host=args.host, port=args.port, log_level=settings.log_level.lower(),
                 access_log=False, proxy_headers=True)
@@ -202,6 +223,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("digest", help="print (or --send) the weekly digest")
     s.add_argument("--send", action="store_true")
     s.set_defaults(fn=cmd_digest)
+
+    sub.add_parser("checks", help="MCP server with the fix worker's checks (internal)") \
+        .set_defaults(fn=cmd_checks)
 
     sub.add_parser("config", help="print the effective configuration (secrets masked)") \
         .set_defaults(fn=cmd_config)

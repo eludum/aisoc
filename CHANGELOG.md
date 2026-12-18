@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.14 — 2026-12-18
+
+* Fix worker: it can now look things up and test its own change before opening a PR. New
+  read-only checks: existing image tags, CVE comparison between images, rendered Helm diff
+  (reports changes without effect and unknown keys), GitHub release notes, PyPI/npm versions,
+  web search and pages from listed domains. See `remediation.checks`.
+* PRs list the checks that really ran, as logged by the tools, or warn that none did.
+* Security: the worker no longer has any shell command (it had read-only git), cannot read or
+  write outside its clone, and ignores settings and hooks in the cloned repository. The server's
+  environment is no longer readable for other processes of the same user.
+* The image contains `helm`.
+
 ## 0.1.13 — 2026-12-18
 
 * Fix worker: a finding whose job ended without a PR waits `remediation.retry_after_days`

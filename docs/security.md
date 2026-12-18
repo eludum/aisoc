@@ -10,7 +10,7 @@ detect.
 |---|---|---|
 | aisoc server | read cluster objects except Secrets, read Prometheus/Loki, send notifications, open PRs (with the configured token), scale its responder Deployment | read Secrets, change any other workload, merge PRs |
 | analyzer (LLM) | read the context aisoc hands it | use any tool; its output is only displayed text and can raise criticality by one step at most |
-| remediation worker (LLM) | read/edit files in a fresh clone; read-only git | run other commands, see the GitHub token, push, merge |
+| remediation worker (LLM) | read/edit files in a fresh clone; a fixed set of read-only checks; search the web and fetch pages from listed domains | run commands, read or write files outside the clone, see the GitHub token, push, merge |
 | responder (LLM, interactive) | containment-scoped kubectl, each mutating call approved by you | read Secrets (in `containment` mode), act without approval |
 | sentinel | HTTP GETs and ntfy pushes | anything else (no service account token mounted) |
 
@@ -24,6 +24,14 @@ that can achieve:
 * **Paging is deterministic.** Rules decide criticality; the model cannot silence an
   alert or lower a criticality.
 * **Analysis has no tools.** Its output becomes text in a notification and in the UI.
+* **The fixer's lookups cannot leak.** Its checks (`aisoc checks`, a local MCP server) take
+  typed arguments and only contact public package indexes, allowlisted registries and chart
+  repositories already named in the committed code. `WebFetch` is limited to
+  `remediation.checks.web_domains`: add only sites where an attacker cannot see the
+  requests. Nothing from the repository is ever executed; run test suites in its own CI.
+  Settings, hooks and MCP servers inside the clone are ignored.
+* **The server hides its environment** (`PR_SET_DUMPABLE=0`), so processes of the same user
+  cannot read the secrets from `/proc`.
 * **The fixer has no shell and no secrets.** It edits files in a throwaway clone; the
   child process gets a scrubbed environment (no GitHub token, database URL or SMTP
   password); the token is passed to git as a one-off header and never stored in the

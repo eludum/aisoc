@@ -75,11 +75,16 @@ Analyses are rate limited per hour to protect subscription usage limits.
 
 A single worker takes the most severe queued job, clones the target repository
 (token passed as a one-off header, never written to `.git/config`), runs Claude Code
-headless with Read/Edit/Write/Glob/Grep and read-only git only, in a scrubbed
+headless with Read/Edit/Write/Glob/Grep and its own read-only checks, in a scrubbed
 environment, and if anything changed commits on `aisoc/<type>-<id>-<slug>`, pushes, and
 opens a pull request with the evidence. Fixes that are not code (a console click, a host
 change) become runbooks in the repository if it has a runbook directory, otherwise no
 change. `dry_run: true` stops before pushing and stores the patch in the job log.
+
+The checks (`remediate/checks.py`) let the model test its change: existing image tags, a
+CVE comparison of current and candidate images, a rendered Helm diff that exposes keys the
+chart ignores, release notes and package versions. Each call is logged by the tool itself
+and listed in the pull request; a PR without any check carries a warning.
 
 ### Scanners (`aisoc/scanners/`)
 

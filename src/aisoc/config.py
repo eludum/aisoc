@@ -192,6 +192,22 @@ class RepoDiscoveryConfig(BaseModel):
     push_after_hours: int = 72
 
 
+class ChecksConfig(BaseModel):
+    """What the fix worker may use to look things up and test its own change."""
+
+    enabled: bool = True
+    web_search: bool = True
+    # Read-only page fetches, limited to hosts an attacker cannot observe requests to.
+    web_domains: list[str] = Field(default_factory=lambda: [
+        "github.com", "raw.githubusercontent.com", "artifacthub.io", "hub.docker.com",
+        "pypi.org", "www.npmjs.com", "kubernetes.io", "helm.sh", "docs.k3s.io", "falco.org",
+        "doc.traefik.io", "grafana.com", "prometheus.io", "nvd.nist.gov", "osv.dev",
+        "avd.aquasec.com", "endoflife.date", "learn.microsoft.com", "docs.github.com"])
+    trivy_server: str = ""  # e.g. http://trivy-service.trivy-system:4954; empty = standalone
+    registries: list[str] = Field(default_factory=list)  # besides the public ones
+    insecure_registries: list[str] = Field(default_factory=list)  # plain-HTTP LAN registries
+
+
 class RemediationConfig(BaseModel):
     enabled: bool = False
     dry_run: bool = True  # true: build the patch, do not push or open a PR
@@ -201,6 +217,8 @@ class RemediationConfig(BaseModel):
     # One remediation at a time by design; this is the pause between two runs.
     interval_seconds: int = 300
     max_attempts: int = 2
+    timeout_seconds: int = 1800  # one fix, including its checks
+    checks: ChecksConfig = Field(default_factory=ChecksConfig)
     # A finding whose job ended without a PR is not queued automatically again for this many
     # days (0 = never again). "Propose fix" in the UI always works.
     retry_after_days: int = 7
