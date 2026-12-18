@@ -68,6 +68,10 @@ responder:
   # manage NetworkPolicies, cordon nodes, remove role bindings, exec into pods.
   # admin: cluster-admin (only if you really want an unrestricted break-glass session).
   rbacMode: containment
+  # Keys of `existingSecret` the responder pod gets, and nothing else from it. Set
+  # config.responder.api_token to "${AISOC_RESPONDER_TOKEN}". Add CLAUDE_CODE_OAUTH_TOKEN or
+  # ANTHROPIC_API_KEY only to use `responder attach` without a `responder login`.
+  secretKeys: [AISOC_RESPONDER_TOKEN]
   persistence:
     size: 1Gi
     storageClass: ""

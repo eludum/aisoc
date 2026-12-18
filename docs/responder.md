@@ -61,7 +61,19 @@ Control within seconds. Do this at install time, not during an incident.
 
 `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) and `ANTHROPIC_API_KEY` are
 inference-only and **cannot** start Remote Control. Without a login they still work for the
-terminal path (`responder attach`); with one, the responder ignores them.
+terminal path (`responder attach`) if you add them to `responder.secretKeys`; with one, the
+responder ignores them.
+
+### Credentials in the pod
+
+The session reads untrusted alert and log text, so the pod gets only the keys of
+`existingSecret` listed in `responder.secretKeys` (default: `AISOC_RESPONDER_TOKEN`). Add a
+random `AISOC_RESPONDER_TOKEN` to the secret and set
+`config.responder.api_token: "${AISOC_RESPONDER_TOKEN}"`. It can read the briefing, incidents
+and findings, and cannot change anything in aisoc.
+
+This limits what the pod is handed, not what its service account can reach: `containment`
+includes `exec` into pods, and a process in another pod can read that pod's environment.
 
 ## Permissions (`responder.rbacMode`)
 

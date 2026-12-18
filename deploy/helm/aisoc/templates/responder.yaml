@@ -95,9 +95,14 @@ spec:
           env:
             - {name: AISOC_URL, value: "http://{{ include "aisoc.fullname" . }}:{{ .Values.service.port }}"}
             - {name: RESPONDER_SESSION_NAME, value: "{{ .Values.config.cluster_name }}-responder"}
-          {{- with .Values.existingSecret }}
-          envFrom: [{secretRef: {name: {{ . }}}}]
-          {{- end }}
+            # Only the listed keys: this session reads untrusted alert and log text, so it
+            # must not hold aisoc's other credentials.
+            {{- if .Values.existingSecret }}
+            {{- range .Values.responder.secretKeys }}
+            - name: {{ . }}
+              valueFrom: {secretKeyRef: {name: {{ $.Values.existingSecret }}, key: {{ . }}, optional: true}}
+            {{- end }}
+            {{- end }}
           resources: {{- toYaml .Values.responder.resources | nindent 12 }}
           securityContext:
             allowPrivilegeEscalation: false

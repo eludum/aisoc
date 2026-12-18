@@ -40,7 +40,7 @@ PLAYBOOKS = """\
 7. **Rotate secrets** — list which Secrets the compromised workload could read and give
    the operator a rotation checklist; rotating external credentials needs a human.
 
-Always: write a timeline of what you observed and did into the incident notes at the end,
+Always: finish with a timeline of what you observed and did as your last message,
 and prefer reversible actions.
 """
 
@@ -74,13 +74,17 @@ def briefing(settings: Settings, incident: dict | None, mode: str = "ask") -> st
         "`jq`. Prometheus: " + (settings.sources.prometheus.url or "not configured") +
         ". Loki: " + (settings.sources.loki.url or "not configured") + ".",
         "",
+        "aisoc's API (read-only for you): `curl -s -H \"Authorization: Bearer "
+        "$AISOC_RESPONDER_TOKEN\" \"$AISOC_URL/api/v1/incidents?status=open\"`; also "
+        "`/api/v1/incidents/<id>` (with its alerts) and `/api/v1/findings`.",
+        "",
     ]
     if incident:
         lines += ["## Incident", "", "```json", _dump(incident), "```", ""]
     else:
         lines += ["## Incident", "", "Launched manually without a specific incident. Ask the "
-                  "operator what is going on, then check recent aisoc incidents at "
-                  "`$AISOC_URL/api/v1/incidents?status=open`.", ""]
+                  "operator what is going on, and check the open incidents in aisoc's API.",
+                  ""]
     lines.append(PLAYBOOKS)
     return "\n".join(lines)
 

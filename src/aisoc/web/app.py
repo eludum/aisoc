@@ -87,6 +87,25 @@ def create_app(soc: AISOC) -> FastAPI:
             raise HTTPException(401, "authentication required",
                                 headers={"WWW-Authenticate": "Basic"})
 
+    def _is_responder(request: Request) -> bool:
+        want = cfg.responder.api_token
+        got = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+        return bool(want and got and _eq(got, want))
+
+    def responder_auth(request: Request) -> None:
+        """The responder pod's own endpoints (the ingest token works if it has no token)."""
+        if _is_responder(request):
+            return
+        if cfg.responder.api_token:
+            raise HTTPException(401, "invalid responder token")
+        ingest_auth(request, None)
+
+    def read_auth(request: Request,
+                  creds: HTTPBasicCredentials | None = Depends(basic)) -> None:
+        """Read API: UI credentials or the responder's read-only token."""
+        if not _is_responder(request):
+            ui_auth(creds)
+
     def write_auth(creds: HTTPBasicCredentials | None = Depends(basic)) -> None:
         """Mutations need UI credentials; without configured credentials they are refused."""
         if not cfg.auth.ui_username:
@@ -118,7 +137,7 @@ def create_app(soc: AISOC) -> FastAPI:
         return soc.ingest(raws)
 
     # ---------------------------------------------------------------- incidents
-    @app.get("/api/v1/incidents", dependencies=[Depends(ui_auth)])
+    @app.get("/api/v1/incidents", dependencies=[Depends(read_auth)])
     def list_incidents(status: str | None = None, limit: int = 100) -> list[dict]:
         with soc.db.session() as s:
             q = select(Incident).order_by(Incident.updated_at.desc()).limit(min(limit, 500))
@@ -128,7 +147,7 @@ def create_app(soc: AISOC) -> FastAPI:
                 q = q.where(Incident.status == status)
             return [incident_dict(i, alerts=False) for i in s.scalars(q)]
 
-    @app.get("/api/v1/incidents/{iid}", dependencies=[Depends(ui_auth)])
+    @app.get("/api/v1/incidents/{iid}", dependencies=[Depends(read_auth)])
     def get_incident(iid: int) -> dict:
         with soc.db.session() as s:
             inc = s.get(Incident, iid)
@@ -160,7 +179,7 @@ def create_app(soc: AISOC) -> FastAPI:
         return {"result": _incident_action(iid, action)}
 
     # ---------------------------------------------------------------- findings
-    @app.get("/api/v1/findings", dependencies=[Depends(ui_auth)])
+    @app.get("/api/v1/findings", dependencies=[Depends(read_auth)])
     def list_findings(status: str = "active", severity: str | None = None,
                       scanner: str | None = None) -> list[dict]:
         with soc.db.session() as s:
@@ -237,7 +256,7 @@ def create_app(soc: AISOC) -> FastAPI:
 
     # ---------------------------------------------------------------- responder
     @app.get("/api/v1/responder/brief", response_class=PlainTextResponse,
-             dependencies=[Depends(ingest_auth)])
+             dependencies=[Depends(responder_auth)])
     def responder_brief() -> str:
         inc = None
         if soc.responder.incident_id:
@@ -246,7 +265,7 @@ def create_app(soc: AISOC) -> FastAPI:
                 inc = incident_dict(i) if i else None
         return briefing(cfg, inc, soc.responder.mode)
 
-    @app.get("/api/v1/responder/session", dependencies=[Depends(ingest_auth)])
+    @app.get("/api/v1/responder/session", dependencies=[Depends(responder_auth)])
     def responder_session() -> dict:
         return soc.responder.session()
 

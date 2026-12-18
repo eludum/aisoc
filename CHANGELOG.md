@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.12 — 2026-12-18
+
+* **Responder credentials (action needed):** the pod no longer receives every key of
+  `existingSecret`, only those in `responder.secretKeys` (default `AISOC_RESPONDER_TOKEN`).
+  Add that key to the secret and set `config.responder.api_token: "${AISOC_RESPONDER_TOKEN}"`.
+* The responder can read incidents and findings from the API with that read-only token, and
+  its briefing says how. Before, a manually launched session could not see open incidents.
+
 ## 0.1.11 — 2026-12-18
 
 * Responder: unset the image's `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, with which

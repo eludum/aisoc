@@ -27,7 +27,7 @@ cd "$WORK"
 # controller knows its IP; without retries that loses the briefing and the auto mode.
 api() {
   curl -fsS --connect-timeout 5 --retry 30 --retry-delay 1 --retry-max-time 60 \
-    --retry-connrefused -H "Authorization: Bearer ${AISOC_INGEST_TOKEN:-}" "$AISOC_URL$1"
+    --retry-connrefused -H "Authorization: Bearer ${AISOC_RESPONDER_TOKEN:-${AISOC_INGEST_TOKEN:-}}" "$AISOC_URL$1"
 }
 
 # Is there a persisted login, ignoring tokens in the environment?

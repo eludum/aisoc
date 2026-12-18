@@ -268,6 +268,9 @@ class ResponderConfig(BaseModel):
     max_runtime_minutes: int = 240
     # Shared secret for the one-tap "launch responder" button in push notifications.
     launch_token: str = ""
+    # Read-only token for the responder pod (AISOC_RESPONDER_TOKEN there): its session and
+    # briefing, incidents and findings. Empty = session/briefing accept the ingest token.
+    api_token: str = ""
     # Publicly reachable base URL for the action links (expose only
     # `/api/v1/responder/launch` and `/api/v1/public/*`). With it + launch_token, pushes and
     # e-mails for the criticalities below carry "Launch responder" links.

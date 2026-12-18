@@ -118,7 +118,7 @@ outbound GET every `ping_interval_seconds`).
 ## `responder`
 
 `enabled`, `namespace`, `deployment`, `auto_launch`, `max_runtime_minutes`,
-`launch_token`. The Helm chart fills `namespace`/`deployment` for you. See
+`launch_token`, `api_token` (read-only token of the responder pod). The Helm chart fills `namespace`/`deployment` for you. See
 [responder.md](responder.md).
 
 ## `sentinel`
