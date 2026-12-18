@@ -67,7 +67,9 @@ See [integrations.md](integrations.md#ssh-logins) for shipping journald to Loki.
 
 ### `github`
 `owner`, `token` (classic PAT with `repo` + `security_events`, or fine-grained with
-Dependabot alerts / secret scanning read), `repos` (optional list), `include_archived`.
+Dependabot alerts / secret scanning read), `repos` (optional list), `include_archived`,
+`expect_dependabot` (default true; set false when another tool such as Renovate watches
+dependencies, so disabled Dependabot alerts are not reported).
 
 ### `azure`
 

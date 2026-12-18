@@ -215,7 +215,8 @@ class GitHubScanner(Scanner):
     scanning.
 
     Options: owner: my-org, token: ${GITHUB_TOKEN}, include_archived: false,
-             repos: [optional explicit list]
+             repos: [optional explicit list], expect_dependabot: true (false when another
+             tool such as Renovate watches dependencies)
     """
 
     name = "github"
@@ -272,9 +273,14 @@ class GitHubScanner(Scanner):
                 full = r["full_name"]
                 pushed = r.get("pushed_at")
                 active = pushed and datetime.fromisoformat(pushed.replace("Z", "+00:00")) > cutoff
-                sa = r.get("security_and_analysis") or {}
-                if r.get("visibility") == "public" and \
-                        (sa.get("secret_scanning") or {}).get("status") != "enabled":
+                secrets = gh.get(f"/repos/{full}/secret-scanning/alerts",
+                                 params={"state": "open"})
+                # `security_and_analysis` is only shown to admin tokens; a read-only token
+                # learns it from the alerts endpoint, which answers 404 when scanning is off.
+                status = ((r.get("security_and_analysis") or {}).get("secret_scanning")
+                          or {}).get("status")
+                off = status != "enabled" if status else secrets.status_code == 404
+                if r.get("visibility") == "public" and off:
                     res.findings.append(FindingData(
                         key=f"github:secret-scanning-off:{full}", severity="medium",
                         category="supply-chain", resource=full,
@@ -283,7 +289,7 @@ class GitHubScanner(Scanner):
                                          "and push protection (free for public repos)."))
                 d = gh.get(f"/repos/{full}/dependabot/alerts", params={"state": "open",
                                                                       "per_page": 100})
-                if d.status_code == 403 and active:
+                if d.status_code == 403 and active and ctx.options.get("expect_dependabot", True):
                     res.findings.append(FindingData(
                         key=f"github:dependabot-off:{full}", severity="low",
                         category="supply-chain", resource=full,
@@ -307,14 +313,13 @@ class GitHubScanner(Scanner):
                                 "summary": a["security_advisory"]["summary"][:120],
                                 "patched": (a.get("security_vulnerability") or {})
                                 .get("first_patched_version")} for a in bad[:20]]}))
-                s = gh.get(f"/repos/{full}/secret-scanning/alerts", params={"state": "open"})
-                if s.status_code == 200 and s.json():
+                if secrets.status_code == 200 and secrets.json():
                     res.findings.append(FindingData(
                         key=f"github:leaked-secret:{full}", severity="critical",
                         category="secret", resource=full,
-                        title=f"{full}: {len(s.json())} open secret-scanning alerts",
+                        title=f"{full}: {len(secrets.json())} open secret-scanning alerts",
                         evidence={"types": sorted({a.get("secret_type_display_name", "?")
-                                                   for a in s.json()})},
+                                                   for a in secrets.json()})},
                         remediation_hint="Revoke/rotate the credential first, then remove it "
                                          "from history if the repo is public."))
         return res
