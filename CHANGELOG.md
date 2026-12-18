@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.11 — 2026-12-18
+
+* Responder: unset the image's `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, with which
+  Remote Control refuses to start.
+
 ## 0.1.10 — 2026-12-18
 
 * Responder: retry fetching the session and briefing at start. Where the NetworkPolicy

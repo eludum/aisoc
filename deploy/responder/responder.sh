@@ -35,9 +35,10 @@ logged_in() {
   env -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_API_KEY claude auth status >/dev/null 2>&1
 }
 
-# Environment tokens take precedence over the login and break Remote Control.
+# Environment tokens take precedence over the login and break Remote Control, which also
+# refuses to start with the image's CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC.
 use_login() {
-  unset CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY
+  unset CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
 }
 
 brief() {
