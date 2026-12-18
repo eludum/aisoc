@@ -94,6 +94,7 @@ e-mails per rolling 24 h; the weekly digest bypasses it.
 | `discover` | off | `{owner, active_days: 180, include_forks: false, include_archived: false, exclude: [], refresh_minutes: 60, require_approval: true, remind_hours: 24, push_after_hours: 72}` — also add every repository of `owner` (user or org) the token can see, pushed within `active_days` (0 = all). New repositories show up without a config change; entries in `repos` win, so keep hand-written descriptions there. Discovered repos use their GitHub description. With `require_approval` (default) a new repository is only used after you approve it from the e-mail link (needs `notify.link_secret` and `responder.public_launch_url`), the push, or the *Repos* page; you are reminded every `remind_hours`, on the phone after `push_after_hours`. |
 | `interval_seconds` | 300 | Pause between jobs. |
 | `max_attempts` | 2 | |
+| `retry_after_days` | 7 | A finding whose job ended without a PR is not queued automatically again for this many days (0 = never). "Propose fix" always works. |
 | `branch_prefix` | `aisoc/` | |
 | `min_finding_severity` | `medium` | Findings below this are never queued automatically (you can still click "Propose fix"). |
 

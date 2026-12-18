@@ -228,12 +228,23 @@ class RemediationWorker:
             return rem.id
 
     def enqueue_eligible_findings(self) -> int:
-        """Queue open findings at or above the configured severity that have a target repo."""
+        """Queue open findings at or above the configured severity that have a target repo.
+
+        Findings that recently had a finished job are left alone: an unfixable critical would
+        otherwise go straight back to the front of the queue and starve everything else.
+        """
         floor = SEVERITY_ORDER[self.cfg.min_finding_severity]
         n = 0
         with self.db.session() as s:
             ids = [f.id for f in s.scalars(select(Finding).where(Finding.status == "open"))
                    if SEVERITY_ORDER.get(f.severity, 9) <= floor and f.target_repo]
+            done = select(Remediation.subject_id).where(
+                Remediation.subject_type == "finding", Remediation.finished_at.is_not(None))
+            if self.cfg.retry_after_days:
+                done = done.where(Remediation.finished_at
+                                  > utcnow() - timedelta(days=self.cfg.retry_after_days))
+            tried = set(s.scalars(done))
+            ids = [i for i in ids if i not in tried]
         for fid in ids:
             if self.enqueue("finding", fid) is not None:
                 n += 1

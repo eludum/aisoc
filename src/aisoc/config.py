@@ -201,6 +201,9 @@ class RemediationConfig(BaseModel):
     # One remediation at a time by design; this is the pause between two runs.
     interval_seconds: int = 300
     max_attempts: int = 2
+    # A finding whose job ended without a PR is not queued automatically again for this many
+    # days (0 = never again). "Propose fix" in the UI always works.
+    retry_after_days: int = 7
     branch_prefix: str = "aisoc/"
     workdir: str = "/tmp/aisoc-work"  # noqa: S108 - scratch space inside the container
     # Findings below this severity are never sent to the fixer automatically.

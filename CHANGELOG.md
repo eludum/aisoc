@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.13 — 2026-12-18
+
+* Fix worker: a finding whose job ended without a PR waits `remediation.retry_after_days`
+  (default 7) before it is queued again. Before, an unfixable critical finding went straight
+  back to the front of the queue, so lower severities were never worked on.
+
 ## 0.1.12 — 2026-12-18
 
 * **Responder credentials (action needed):** the pod no longer receives every key of
