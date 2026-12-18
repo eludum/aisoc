@@ -5,7 +5,7 @@
 #                        Remote Control session you can drive from the Claude app.
 #   responder attach     (kubectl exec -it) open an interactive Claude Code session in the
 #                        same workspace, for when you are at a terminal.
-#   responder login      one-time interactive login if you are not using a token.
+#   responder login      one-time interactive claude.ai login, required for Remote Control.
 #
 # Modes (asked from aisoc at start, GET /api/v1/responder/session):
 #   ask   (default) every mutating command asks the operator first.
@@ -13,13 +13,25 @@
 #         still bounds what is possible) and the session starts on the incident right
 #         away; the operator watches and steers it from the Claude app.
 #
-# Auth: CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or ANTHROPIC_API_KEY in the
-# environment, or a prior `responder login` persisted on the /home/aisoc volume.
+# Auth: Remote Control only accepts a full claude.ai login, so run `responder login` once;
+# it persists on the /home/aisoc volume and wins over any token in the environment.
+# CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`) and ANTHROPIC_API_KEY are inference-only:
+# enough for `attach`, not for the Claude app.
 set -eu
 
 WORK="${RESPONDER_WORKDIR:-$HOME/incident}"
 mkdir -p "$WORK"
 cd "$WORK"
+
+# Is there a persisted login, ignoring tokens in the environment?
+logged_in() {
+  env -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_API_KEY claude auth status >/dev/null 2>&1
+}
+
+# Environment tokens take precedence over the login and break Remote Control.
+use_login() {
+  unset CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY
+}
 
 brief() {
   if [ -n "${AISOC_URL:-}" ]; then
@@ -69,6 +81,13 @@ jq --arg w "$WORK" '.hasCompletedOnboarding = true
   | .projects[$w].hasTrustDialogAccepted = true' "$CJ" > "$CJ.new" && mv "$CJ.new" "$CJ"
 
 serve() {
+  if ! logged_in; then
+    echo "Remote Control needs a one-time claude.ai login. Run in a terminal:" >&2
+    echo "  kubectl -n <namespace> exec -it deploy/<responder> -- responder login" >&2
+    echo "Waiting for it; the session starts by itself afterwards." >&2
+    until logged_in; do sleep 5; done
+  fi
+  use_login
   echo "starting Claude Code Remote Control '$NAME' (mode: $MODE)"
   exec claude remote-control --name "$NAME" --permission-mode "$DEFAULT_MODE" --settings "$SETTINGS"
 }
@@ -76,13 +95,16 @@ serve() {
 case "${1:-serve}" in
   attach)
     brief
+    if logged_in; then use_login; fi
     exec claude --settings "$SETTINGS"
     ;;
   login)
-    exec claude /login
+    use_login
+    exec claude auth login --claudeai
     ;;
   serve|*)
     brief
+    if logged_in; then use_login; fi
     if [ "$MODE" = "auto" ]; then
       # Start a session that already has the task, with Remote Control on so it shows up
       # in the Claude app. Claude's TUI needs a terminal: `script` provides one; stdin is

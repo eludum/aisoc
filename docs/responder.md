@@ -49,12 +49,19 @@ you first**, including every mutating `kubectl` call. The session stops after
 
 ## Authentication
 
-The pod needs Claude credentials in its environment (from `existingSecret`):
-`CLAUDE_CODE_OAUTH_TOKEN` (generate with `claude setup-token` — uses your Claude
-subscription) or `ANTHROPIC_API_KEY`. Remote Control is tied to a claude.ai account; if
-your token type cannot start Remote Control, run `responder login` once through
-`kubectl exec -it` — the login persists on the responder's volume — or use the terminal
-path.
+Remote Control needs a full claude.ai login. Launch the responder, then log in **once**:
+
+```sh
+kubectl -n aisoc exec -it deploy/aisoc-responder -- responder login
+```
+
+Open the printed URL, sign in with the same account as your Claude app, and paste the code
+back. The login persists on the responder's volume, and the waiting pod starts Remote
+Control within seconds. Do this at install time, not during an incident.
+
+`CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) and `ANTHROPIC_API_KEY` are
+inference-only and **cannot** start Remote Control. Without a login they still work for the
+terminal path (`responder attach`); with one, the responder ignores them.
 
 ## Permissions (`responder.rbacMode`)
 

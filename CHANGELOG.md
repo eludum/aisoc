@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.9 — 2026-12-18
+
+* Responder: fix a crash loop when only `CLAUDE_CODE_OAUTH_TOKEN` is set. Remote Control
+  rejects inference-only tokens, so the session never showed up in the Claude app. The pod
+  now waits for a one-time `responder login` and prefers that login over environment tokens.
+
 ## 0.1.8 — 2026-12-08
 
 * Scanner events (drift, …) join Falco/CrowdSec: no "RESOLVED" push/e-mail when their
