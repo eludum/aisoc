@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.10 — 2026-12-18
+
+* Responder: retry fetching the session and briefing at start. Where the NetworkPolicy
+  controller admits a new pod's IP a few seconds late, the first request was refused, so
+  "Fix it (auto)" silently started in ask mode without the incident.
+
 ## 0.1.9 — 2026-12-18
 
 * Responder: fix a crash loop when only `CLAUDE_CODE_OAUTH_TOKEN` is set. Remote Control

@@ -23,6 +23,13 @@ WORK="${RESPONDER_WORKDIR:-$HOME/incident}"
 mkdir -p "$WORK"
 cd "$WORK"
 
+# GET from aisoc. A new pod can be refused for some seconds until the NetworkPolicy
+# controller knows its IP; without retries that loses the briefing and the auto mode.
+api() {
+  curl -fsS --connect-timeout 5 --retry 30 --retry-delay 1 --retry-max-time 60 \
+    --retry-connrefused -H "Authorization: Bearer ${AISOC_INGEST_TOKEN:-}" "$AISOC_URL$1"
+}
+
 # Is there a persisted login, ignoring tokens in the environment?
 logged_in() {
   env -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_API_KEY claude auth status >/dev/null 2>&1
@@ -35,8 +42,7 @@ use_login() {
 
 brief() {
   if [ -n "${AISOC_URL:-}" ]; then
-    curl -fsS -H "Authorization: Bearer ${AISOC_INGEST_TOKEN:-}" \
-      "$AISOC_URL/api/v1/responder/brief" -o CLAUDE.md.new \
+    api /api/v1/responder/brief > CLAUDE.md.new \
       && mv CLAUDE.md.new CLAUDE.md \
       || echo "warning: could not fetch briefing from $AISOC_URL" >&2
   fi
@@ -44,9 +50,11 @@ brief() {
 }
 
 SESSION_JSON='{}'
-if [ -n "${AISOC_URL:-}" ]; then
-  SESSION_JSON=$(curl -fsS -H "Authorization: Bearer ${AISOC_INGEST_TOKEN:-}" \
-    "$AISOC_URL/api/v1/responder/session" 2>/dev/null || echo '{}')
+if [ -n "${AISOC_URL:-}" ] && [ "${1:-serve}" != login ]; then
+  SESSION_JSON=$(api /api/v1/responder/session) || {
+    echo "warning: could not fetch the session from $AISOC_URL; falling back to ask mode" >&2
+    SESSION_JSON='{}'
+  }
 fi
 MODE=$(printf '%s' "$SESSION_JSON" | jq -r '.mode // "ask"')
 NAME=$(printf '%s' "$SESSION_JSON" | jq -r --arg d "${RESPONDER_SESSION_NAME:-aisoc-responder}" '.name // $d')
